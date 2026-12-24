@@ -32,4 +32,6 @@ export const sfx = {
   meow() { tone(880, 0.14, 'sine', 0.1); tone(660, 0.2, 'sine', 0.1, 0.12); },
   beacon() { [392, 523, 659, 784, 1046, 1318].forEach((f, i) => tone(f, 0.5, 'triangle', 0.12, i * 0.14)); },
   engine() { tone(92, 0.09, 'sawtooth', 0.035); },
+  waystone() { [784, 1175, 1568].forEach((f, i) => tone(f, 0.4, 'sine', 0.11, i * 0.1)); },
+  sail() { tone(392, 0.25, 'triangle', 0.09); tone(587, 0.35, 'triangle', 0.09, 0.12); },
 };

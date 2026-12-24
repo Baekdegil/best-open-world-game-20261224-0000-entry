@@ -1,7 +1,9 @@
-// TIDELIGHT VALE — illustrated world rendering: sea, river, roads, fields,
-// houses, market stalls, windmill, shrine, lighthouse, people and scooter.
-// Large shapes and saturated colour so every frame reads at a glance.
-import { WORLD, LANDMARKS, ROADS, RIVER, HOUSES, STALLS, TREES, FLOWERS, SHELLS } from './world-data.js';
+// TIDELIGHT VALE — illustrated world rendering: five biomes (pine forest
+// NW, market town centre, golden fields E, rocky lighthouse hill NE, sandy
+// coast S), sea and river, landmarks, waystone beacons, people, scooter
+// and sailboat. Large shapes and saturated colour so frames read at once.
+import { WORLD, LANDMARKS, ROADS, RIVER, HOUSES, STALLS, TREES, FLOWERS, SHELLS,
+  PINES, ROCKS, HAY, WAYSTONES, shoreY } from './world-data.js';
 
 export function roundedPanel(ctx, x, y, w, h, r, fill) {
   ctx.beginPath();
@@ -36,23 +38,48 @@ function drawTerrain(ctx, cam, t, dusk) {
     for (let i = 1; i < 6; i++) { ctx.beginPath(); ctx.moveTo(x + 14, y + (h / 6) * i); ctx.lineTo(x + w - 14, y + (h / 6) * i); ctx.stroke(); }
     ctx.globalAlpha = 1;
   }
-  // Sea along the south-west shore by Port Sable.
-  const sea = ctx.createLinearGradient(0, 1160, 0, WORLD.h);
+  // Biome ground: dark pinewood NW, rocky hill NE, market plaza centre.
+  ctx.fillStyle = dusk ? '#4c7247' : '#5d8f52';
+  ctx.beginPath(); ctx.ellipse(520, 300, 560, 300, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = dusk ? '#7d8578' : '#98a08d';
+  ctx.beginPath(); ctx.ellipse(2080, 330, 400, 300, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = '#a9b39a';
+  ctx.beginPath(); ctx.ellipse(2080, 300, 300, 215, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = '#d8c49a';
+  ctx.beginPath(); ctx.ellipse(760, 885, 265, 165, 0, 0, 7); ctx.fill();
+  ctx.strokeStyle = 'rgba(138,90,51,0.5)'; ctx.lineWidth = 4;
+  for (const rr of [90, 160, 230]) {
+    ctx.beginPath(); ctx.ellipse(760, 885, rr, rr * 0.62, 0, 0, 7); ctx.stroke();
+  }
+  // Golden crop stripes in the eastern fields.
+  ctx.strokeStyle = 'rgba(154,116,20,0.55)'; ctx.lineWidth = 7;
+  for (let i = 0; i < 9; i++) {
+    ctx.beginPath(); ctx.moveTo(1900 + i * 46, 575); ctx.lineTo(1860 + i * 46, 845); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(1460 + i * 52, 1135); ctx.lineTo(1440 + i * 52, 1325); ctx.stroke();
+  }
+  // Sea: harbour bay by Port Sable, then the sandy south coast. The
+  // waterline is shoreY() from world-data — the same line the sailboat
+  // and walker collision use.
+  const sea = ctx.createLinearGradient(0, 1150, 0, WORLD.h);
   sea.addColorStop(0, '#3d9db8'); sea.addColorStop(1, '#1d6f8e');
   ctx.fillStyle = sea;
   ctx.beginPath();
-  ctx.moveTo(-40, 1210);
-  ctx.bezierCurveTo(260, 1140, 480, 1260, 760, 1210);
-  ctx.lineTo(760, WORLD.h + 40); ctx.lineTo(-40, WORLD.h + 40); ctx.closePath(); ctx.fill();
-  ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 4;
-  for (let i = 0; i < 7; i++) {
-    const y = 1235 + i * 24, off = Math.sin(t * 1.4 + i) * 14;
-    ctx.beginPath(); ctx.moveTo(20 + off, y); ctx.quadraticCurveTo(180 + off, y - 9, 340 + off, y); ctx.stroke();
+  ctx.moveTo(-40, shoreY(0));
+  for (let x = 0; x <= WORLD.w; x += 60) ctx.lineTo(x, shoreY(x));
+  ctx.lineTo(WORLD.w + 40, WORLD.h + 40); ctx.lineTo(-40, WORLD.h + 40);
+  ctx.closePath(); ctx.fill();
+  // Sandy shore band along the waterline.
+  ctx.strokeStyle = '#eed9a3'; ctx.lineWidth = 26; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(-40, shoreY(0) - 8);
+  for (let x = 0; x <= WORLD.w; x += 60) ctx.lineTo(x, shoreY(x) - 8);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 4;
+  for (let i = 0; i < 12; i++) {
+    const x = 40 + i * 200, y = shoreY(x) + 42 + (i % 3) * 30;
+    const off = Math.sin(t * 1.4 + i) * 14;
+    if (y > WORLD.h - 24) continue;
+    ctx.beginPath(); ctx.moveTo(x + off, y); ctx.quadraticCurveTo(x + 80 + off, y - 9, x + 160 + off, y); ctx.stroke();
   }
-  // Sandy shore.
-  ctx.strokeStyle = '#eed9a3'; ctx.lineWidth = 20;
-  ctx.beginPath(); ctx.moveTo(-40, 1204);
-  ctx.bezierCurveTo(260, 1134, 480, 1254, 760, 1204); ctx.stroke();
 }
 
 function drawRiverAndBridge(ctx, t) {
@@ -129,7 +156,7 @@ function drawLandmarkArt(ctx, t, state) {
   // Harbour: jetty + boats.
   ctx.fillStyle = '#8a5a33'; ctx.fillRect(120, 1160, 300, 26);
   for (let i = 0; i < 8; i++) ctx.fillRect(132 + i * 38, 1180, 10, 34);
-  for (const [bx, by, c] of [[210, 1250, '#c8553d'], [380, 1290, '#588b8b']]) {
+  for (const [bx, by, c] of [[130, 1330, '#588b8b'], [725, 1345, '#7d5ba6']]) {
     const bob = Math.sin(t * 1.6 + bx) * 4;
     ctx.fillStyle = c;
     ctx.beginPath(); ctx.moveTo(bx - 52, by + bob); ctx.lineTo(bx + 52, by + bob); ctx.lineTo(bx + 34, by + 26 + bob); ctx.lineTo(bx - 34, by + 26 + bob); ctx.closePath(); ctx.fill();
@@ -181,13 +208,20 @@ function drawLandmarkArt(ctx, t, state) {
   ctx.fillStyle = '#c0392b';
   ctx.beginPath(); ctx.moveTo(lx - 32, ly - 158); ctx.lineTo(lx, ly - 192); ctx.lineTo(lx + 32, ly - 158); ctx.closePath(); ctx.fill();
   if (state.beaconLit || state.dusk) {
-    const a = Math.sin(t * 0.55) * 0.55 - 0.25;
-    const grad = ctx.createRadialGradient(lx, ly - 142, 8, lx, ly - 142, 560);
-    grad.addColorStop(0, 'rgba(255,233,138,0.75)'); grad.addColorStop(1, 'rgba(255,233,138,0)');
+    const a = t * 0.3; // the beam sweeps the whole vale
+    const grad = ctx.createRadialGradient(lx, ly - 142, 8, lx, ly - 142, 640);
+    grad.addColorStop(0, 'rgba(255,233,138,0.95)');
+    grad.addColorStop(0.55, 'rgba(255,220,110,0.55)');
+    grad.addColorStop(1, 'rgba(255,233,138,0)');
     ctx.fillStyle = grad;
     ctx.beginPath(); ctx.moveTo(lx, ly - 142);
-    ctx.lineTo(lx + Math.cos(a - 0.13) * 560, ly - 142 + Math.sin(a - 0.13) * 560);
-    ctx.lineTo(lx + Math.cos(a + 0.13) * 560, ly - 142 + Math.sin(a + 0.13) * 560);
+    ctx.lineTo(lx + Math.cos(a - 0.17) * 640, ly - 142 + Math.sin(a - 0.17) * 640);
+    ctx.lineTo(lx + Math.cos(a + 0.17) * 640, ly - 142 + Math.sin(a + 0.17) * 640);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(255,243,176,0.5)';
+    ctx.beginPath(); ctx.moveTo(lx, ly - 142);
+    ctx.lineTo(lx + Math.cos(a - 0.07) * 640, ly - 142 + Math.sin(a - 0.07) * 640);
+    ctx.lineTo(lx + Math.cos(a + 0.07) * 640, ly - 142 + Math.sin(a + 0.07) * 640);
     ctx.closePath(); ctx.fill();
   }
 }
@@ -206,6 +240,7 @@ export function drawCat(ctx, x, y, t) {
 }
 
 export function drawPerson(ctx, x, y, colour, t, moving, facing, scarf) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(1.32, 1.32); ctx.translate(-x, -y);
   const bob = moving ? Math.abs(Math.sin(t * 11)) * 5 : Math.sin(t * 2 + x) * 1.2;
   ctx.fillStyle = 'rgba(0,0,0,0.22)';
   ctx.beginPath(); ctx.ellipse(x, y + 24, 17, 6, 0, 0, 7); ctx.fill();
@@ -234,10 +269,11 @@ export function drawPerson(ctx, x, y, colour, t, moving, facing, scarf) {
     ctx.lineTo(x - facing * 8, y - 8 - bob);
     ctx.closePath(); ctx.fill();
   }
+  ctx.restore();
 }
 
 export function drawScooter(ctx, x, y, angle, t, riding) {
-  ctx.save(); ctx.translate(x, y); ctx.rotate(angle);
+  ctx.save(); ctx.translate(x, y); ctx.rotate(angle); ctx.scale(1.3, 1.3);
   ctx.fillStyle = 'rgba(0,0,0,0.25)';
   ctx.beginPath(); ctx.ellipse(0, 14, 34, 8, 0, 0, 7); ctx.fill();
   ctx.fillStyle = '#2b3a42';
@@ -261,6 +297,86 @@ export function drawScooter(ctx, x, y, angle, t, riding) {
   ctx.restore();
 }
 
+// The player's sailboat: big white sail, red hull, courier at the tiller
+// when sailing. Parked at the Port Sable jetty until boarded with E.
+export function drawBoat(ctx, x, y, angle, t, sailing) {
+  const bob = Math.sin(t * 1.8 + x * 0.01) * 3.5;
+  ctx.save(); ctx.translate(x, y + bob); ctx.rotate(angle);
+  ctx.fillStyle = 'rgba(10,50,70,0.35)';
+  ctx.beginPath(); ctx.ellipse(0, 26, 66, 13, 0, 0, 7); ctx.fill();
+  if (sailing) {
+    ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+    for (const dy of [-12, 10]) {
+      ctx.beginPath(); ctx.moveTo(-58, 18 + dy * 0.4);
+      ctx.quadraticCurveTo(-105, 22 + dy, -150, 16 + dy * 1.6); ctx.stroke();
+    }
+  }
+  ctx.fillStyle = '#b03a2a';
+  ctx.beginPath();
+  ctx.moveTo(-62, 2); ctx.lineTo(66, 2); ctx.lineTo(44, 30); ctx.lineTo(-42, 30);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#8a5a33'; ctx.fillRect(-62, -6, 128, 10);
+  ctx.strokeStyle = '#6b4a2f'; ctx.lineWidth = 6; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(2, -4); ctx.lineTo(2, -104); ctx.stroke();
+  const billow = sailing ? 16 : 6;
+  ctx.fillStyle = '#fff7e6';
+  ctx.beginPath();
+  ctx.moveTo(6, -102);
+  ctx.quadraticCurveTo(52 + billow, -58, 8, -12);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = '#d8c49a'; ctx.lineWidth = 2.5; ctx.stroke();
+  ctx.fillStyle = '#f2b04e';
+  ctx.beginPath();
+  ctx.moveTo(-2, -96);
+  ctx.quadraticCurveTo(-38 - billow * 0.6, -56, -4, -14);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#c0392b';
+  ctx.beginPath(); ctx.moveTo(2, -104); ctx.lineTo(30, -97); ctx.lineTo(2, -90); ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+
+// District waystone beacons: grey stone, dark crystal until lit, then a
+// gold flame and light pillar visible across the district.
+export function drawWaystones(ctx, cam, state) {
+  const t = state.time;
+  for (const ws of WAYSTONES) {
+    if (ws.x < cam.x - 90 || ws.x > cam.x + 1370 || ws.y < cam.y - 160 || ws.y > cam.y + 600) continue;
+    const lit = state.litWaystones.includes(ws.id);
+    ctx.fillStyle = 'rgba(0,0,0,0.2)';
+    ctx.beginPath(); ctx.ellipse(ws.x, ws.y + 26, 30, 9, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = '#8d8578';
+    ctx.beginPath();
+    ctx.moveTo(ws.x - 20, ws.y + 26); ctx.lineTo(ws.x - 13, ws.y - 44);
+    ctx.lineTo(ws.x + 13, ws.y - 44); ctx.lineTo(ws.x + 20, ws.y + 26);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#6e675c'; ctx.lineWidth = 3; ctx.stroke();
+    ctx.fillStyle = lit ? '#ffe98a' : '#4a5a63';
+    ctx.beginPath();
+    ctx.moveTo(ws.x, ws.y - 78); ctx.lineTo(ws.x + 13, ws.y - 52);
+    ctx.lineTo(ws.x, ws.y - 34); ctx.lineTo(ws.x - 13, ws.y - 52);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = ws.colour; ctx.lineWidth = 3; ctx.stroke();
+    if (lit) {
+      const grad = ctx.createLinearGradient(0, ws.y - 190, 0, ws.y - 50);
+      grad.addColorStop(0, 'rgba(255,209,102,0)');
+      grad.addColorStop(1, 'rgba(255,209,102,0.5)');
+      ctx.fillStyle = grad; ctx.fillRect(ws.x - 9, ws.y - 190, 18, 140);
+      const fl = Math.sin(t * 9 + ws.x) * 3;
+      ctx.fillStyle = '#ffb703';
+      ctx.beginPath(); ctx.ellipse(ws.x, ws.y - 88 + fl * 0.4, 8, 15 + fl, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = '#fff3b0';
+      ctx.beginPath(); ctx.ellipse(ws.x, ws.y - 84, 4, 8, 0, 0, 7); ctx.fill();
+    }
+    ctx.font = 'bold 13px system-ui, sans-serif'; ctx.textAlign = 'center';
+    const label = lit ? `◆ ${ws.name} · lit` : `◆ ${ws.name}`;
+    const w = ctx.measureText(label).width + 16;
+    ctx.fillStyle = 'rgba(16,34,46,0.78)';
+    ctx.beginPath(); ctx.roundRect(ws.x - w / 2, ws.y + 34, w, 22, 11); ctx.fill();
+    ctx.fillStyle = lit ? '#ffd166' : '#fff7e6';
+    ctx.fillText(label, ws.x, ws.y + 49);
+  }
+}
+
 export function drawWorld(ctx, cam, state) {
   const t = state.time;
   ctx.save();
@@ -281,9 +397,48 @@ export function drawWorld(ctx, cam, state) {
     ctx.strokeStyle = '#e88bb0'; ctx.lineWidth = 2.5;
     for (let i = -2; i <= 2; i++) { ctx.beginPath(); ctx.moveTo(shell.x, shell.y); ctx.lineTo(shell.x + i * 5, shell.y - 9 * pulse); ctx.stroke(); }
   }
+  // Biome scatter: hay bales E, rocks NE, pines NW.
+  for (const hb of HAY) {
+    if (hb.x < cam.x - 40 || hb.x > cam.x + 1320 || hb.y < cam.y - 40 || hb.y > cam.y + 520) continue;
+    ctx.fillStyle = '#e3b94e';
+    ctx.beginPath(); ctx.arc(hb.x, hb.y, 17 * hb.r, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#b98a1f'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(hb.x, hb.y, 10 * hb.r, 0, 7); ctx.stroke();
+    ctx.beginPath(); ctx.arc(hb.x, hb.y, 4.5 * hb.r, 0, 7); ctx.stroke();
+  }
+  for (const rk of ROCKS) {
+    if (rk.x < cam.x - 40 || rk.x > cam.x + 1320 || rk.y < cam.y - 40 || rk.y > cam.y + 520) continue;
+    ctx.fillStyle = '#7d8578';
+    ctx.beginPath();
+    ctx.moveTo(rk.x - 20 * rk.r, rk.y + 10 * rk.r);
+    ctx.lineTo(rk.x - 8 * rk.r, rk.y - 16 * rk.r);
+    ctx.lineTo(rk.x + 12 * rk.r, rk.y - 12 * rk.r);
+    ctx.lineTo(rk.x + 21 * rk.r, rk.y + 10 * rk.r);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#98a08d';
+    ctx.beginPath();
+    ctx.moveTo(rk.x - 8 * rk.r, rk.y - 16 * rk.r);
+    ctx.lineTo(rk.x + 12 * rk.r, rk.y - 12 * rk.r);
+    ctx.lineTo(rk.x + 2 * rk.r, rk.y + 6 * rk.r);
+    ctx.closePath(); ctx.fill();
+  }
   drawLandmarkArt(ctx, t, state);
+  drawWaystones(ctx, cam, state);
   for (const house of HOUSES) drawHouse(ctx, house);
   for (const stall of STALLS) drawStall(ctx, stall);
+  for (const pn of PINES) {
+    if (pn.x < cam.x - 60 || pn.x > cam.x + 1340 || pn.y < cam.y - 110 || pn.y > cam.y + 570) continue;
+    ctx.fillStyle = '#5a3d24'; ctx.fillRect(pn.x - 4, pn.y + 6, 8, 20 * pn.r);
+    for (let tier = 0; tier < 3; tier++) {
+      const wTier = (34 - tier * 8) * pn.r, yTier = pn.y + 10 - tier * 24 * pn.r;
+      ctx.fillStyle = ['#2e5d3a', '#35704a', '#3f8557'][tier];
+      ctx.beginPath();
+      ctx.moveTo(pn.x - wTier, yTier);
+      ctx.lineTo(pn.x, yTier - 42 * pn.r);
+      ctx.lineTo(pn.x + wTier, yTier);
+      ctx.closePath(); ctx.fill();
+    }
+  }
   const sortedTrees = TREES.filter((tr) => tr.x > cam.x - 60 && tr.x < cam.x + 1340 && tr.y > cam.y - 90 && tr.y < cam.y + 560);
   for (const tr of sortedTrees) {
     ctx.fillStyle = '#6b4a2f'; ctx.fillRect(tr.x - 4, tr.y, 8, 22 * tr.r);
@@ -312,11 +467,17 @@ export function drawWorld(ctx, cam, state) {
     ctx.font = 'bold 14px system-ui, sans-serif'; ctx.textAlign = 'center';
     ctx.fillStyle = 'rgba(16,34,46,0.75)';
     const w = ctx.measureText(npc.name).width + 14;
-    ctx.beginPath(); ctx.roundRect(npc.x - w / 2, npc.y - 72, w, 21, 10); ctx.fill();
-    ctx.fillStyle = '#fff7e6'; ctx.fillText(npc.name, npc.x, npc.y - 57);
+    ctx.beginPath(); ctx.roundRect(npc.x - w / 2, npc.y - 90, w, 21, 10); ctx.fill();
+    ctx.fillStyle = '#fff7e6'; ctx.fillText(npc.name, npc.x, npc.y - 75);
   }
   if (!state.riding) drawScooter(ctx, state.scooter.x, state.scooter.y, state.scooter.angle, t, false);
-  if (state.riding) {
+  if (!state.sailing) drawBoat(ctx, state.boat.x, state.boat.y, state.boat.angle, t, false);
+  if (state.sailing) {
+    drawBoat(ctx, state.player.x, state.player.y, state.player.angle, t, true);
+    drawPerson(ctx, state.player.x - Math.cos(state.player.angle) * 26,
+      state.player.y - 18 - Math.sin(state.player.angle) * 10, '#1d7a8c', t, false, state.player.facing, true);
+    if (state.carryingCat) drawCat(ctx, state.player.x + 34, state.player.y - 22, t);
+  } else if (state.riding) {
     drawScooter(ctx, state.player.x, state.player.y + 8, state.player.angle, t, true);
     drawPerson(ctx, state.player.x, state.player.y - 14, '#1d7a8c', t, false, state.player.facing, true);
     if (state.carryingCat) drawCat(ctx, state.player.x - 30, state.player.y - 26, t);
@@ -326,7 +487,7 @@ export function drawWorld(ctx, cam, state) {
   }
   for (const lm of LANDMARKS) {
     if (lm.x < cam.x - 160 || lm.x > cam.x + 1440 || lm.y < cam.y - 120 || lm.y > cam.y + 620) continue;
-    labelPlate(ctx, `${lm.icon} ${lm.name}`, lm.x, lm.y - 116, lm.colour);
+    labelPlate(ctx, `${lm.icon} ${lm.name}`, lm.x + (lm.wx || 0), lm.y - 116 + (lm.wy || 0), lm.colour);
   }
   ctx.restore();
   if (state.dusk) {

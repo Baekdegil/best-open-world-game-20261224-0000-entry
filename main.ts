@@ -16,15 +16,20 @@ const here = fileURLToPath(new URL('.', import.meta.url));
 const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 
 // The open world, in one line for the dossier reader: one illustrated
-// valley crossed on foot or by scooter, a live map with a gold route,
-// six named landmarks, three chained tasks and a lighthouse to light.
+// valley crossed on foot, by scooter or by sailboat, a parchment atlas
+// map with a gold route, six named landmarks in five districts, three
+// chained tasks, five waystone beacons and a lighthouse to light.
 const VALE = {
-  title: 'TIDELIGHT VALE',
+  title: 'TIDELIGHT VALE — 6 landmarks · 3 tasks · 2 vehicles · 5 waystones · 12 shells',
   landmarks: ['Port Sable', 'Market Square', 'Stone Bridge', 'Windmill Farm', 'Pine Shrine', 'Tidelight Lighthouse'],
+  districts: ['Pinewood Forest', 'Market Town', 'Golden Fields', 'Lighthouse Hill', 'Sandy Coast'],
   tasks: ['deliver the parcel', 'rescue the cat', 'light the beacon'],
+  vehicles: ['scooter', 'sailboat'],
+  waystones: 5,
   shells: 12,
 };
-console.log('handing in', VALE.title, '—', VALE.landmarks.length, 'landmarks,', VALE.tasks.join(', '));
+console.log('handing in', VALE.title, '—', VALE.landmarks.length, 'landmarks,',
+  VALE.districts.length, 'districts,', VALE.tasks.join(', '), ',', VALE.vehicles.join(' + '));
 
 mkdirSync(out, { recursive: true });
 cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });

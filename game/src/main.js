@@ -1,7 +1,9 @@
 // TIDELIGHT VALE — open-world courier adventure. Cross one illustrated
-// valley on foot or by scooter: deliver a parcel, rescue a cat, light the
-// lighthouse. Keyboard + mouse, static files, no network.
-import { WORLD, VIEW, LANDMARKS, landmarkById, TASKS, NPCS, SHELLS, HOUSES, RIVER } from './world-data.js';
+// valley on foot, by scooter or by sailboat: deliver a parcel, rescue a
+// cat, light five district waystones and the lighthouse. Keyboard +
+// mouse, static files, no network.
+import { WORLD, VIEW, LANDMARKS, DISTRICTS, WAYSTONES, BOAT_START, isSea, shoreY,
+  landmarkById, TASKS, NPCS, SHELLS, HOUSES, RIVER } from './world-data.js';
 import { drawWorld } from './render-world.js';
 import { drawHud, drawFullMap, drawHelp, drawWin } from './render-hud.js';
 import { sfx, toggleMute } from './audio-synth.js';
@@ -16,7 +18,9 @@ const state = {
   time: 0, startedAt: performance.now(), winTime: '',
   player: { x: 360, y: 1040, angle: -0.5, facing: 1, moving: false },
   scooter: { x: 700, y: 920, angle: 0.3 },
-  riding: false, speed: 0,
+  boat: { ...BOAT_START },
+  riding: false, sailing: false, speed: 0,
+  litWaystones: [],
   taskIndex: 0, taskStage: 'go-from', tasksDone: 0,
   coins: 0, shellsFound: 0, carryingCat: false, catHere: false,
   beaconLit: false, dusk: false, raining: false, won: false,
@@ -43,21 +47,36 @@ function say(text, seconds = 4.5) {
 }
 function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
 
-function blocked(x, y) {
+// Collision by travel mode: feet wade shallows, the scooter cannot, and
+// the sailboat floats only on the sea — never on land.
+function blockedAt(x, y, mode) {
+  if (mode === 'boat') return !isSea(x, y);
   if (x < 36 || y < 36 || x > WORLD.w - 36 || y > WORLD.h - 36) return true;
   // River: cross at the Stone Bridge or wade the farm shallows.
   if (Math.abs(x - RIVER.x) < RIVER.halfWidth - 6) {
     const onBridge = Math.abs(y - RIVER.bridgeY) < RIVER.bridgeHalf;
     const inShallows = Math.abs(y - RIVER.shallowY) < RIVER.shallowHalf;
     if (!onBridge && !inShallows) return true;
-    if (inShallows && state.riding) return true;
+    if (inShallows && mode === 'scooter') return true;
   }
-  // Sea.
-  if (y > 1195 && x < 740) return true;
+  // Sea and sandy shore: the waterline from world-data.
+  if (y > shoreY(x) + 12) return true;
   for (const [hx, hy, hw, hh] of HOUSES) {
     if (x > hx - 8 && x < hx + hw + 8 && y > hy + 6 && y < hy + hh + 8) return true;
   }
   return false;
+}
+function blocked(x, y) {
+  return blockedAt(x, y, state.sailing ? 'boat' : state.riding ? 'scooter' : 'foot');
+}
+function nearestWaystone() {
+  let best = null, bestD = 92;
+  for (const ws of WAYSTONES) {
+    if (state.litWaystones.includes(ws.id)) continue;
+    const d = dist(state.player, ws);
+    if (d < bestD) { bestD = d; best = ws; }
+  }
+  return best;
 }
 
 const keys = new Set();
@@ -119,6 +138,27 @@ function completeTask() {
 function interact() {
   if (state.won) return;
   const p = state.player;
+  if (state.sailing) {
+    // Step ashore only near the shore; deep water keeps you aboard.
+    if (p.y - shoreY(p.x) > 195) {
+      say('Too far from shore — sail in toward the jetty or the sand.', 3.5);
+      return;
+    }
+    for (const dy of [72, 98, 126, 156, 190]) {
+      for (const dx of [0, -64, 64, -128, 128]) {
+        const lx = p.x + dx, ly = p.y - dy;
+        if (ly < shoreY(lx) - 6 && !blockedAt(lx, ly, 'foot')) {
+          state.boat = { x: p.x, y: p.y, angle: p.angle };
+          state.sailing = false;
+          p.x = lx; p.y = ly;
+          say('⛵ Boat moored. The vale is yours on foot, too.', 3);
+          return;
+        }
+      }
+    }
+    say('No landing here — sail along to clearer sand.', 3.5);
+    return;
+  }
   if (state.riding) {
     state.riding = false;
     state.scooter = { x: p.x, y: p.y + 16, angle: p.angle };
@@ -151,6 +191,21 @@ function interact() {
     }
     if (task.id === 'rescue') state.carryingCat = false;
     completeTask();
+    return;
+  }
+  const waystone = nearestWaystone();
+  if (waystone) {
+    state.litWaystones.push(waystone.id);
+    state.coins += 10;
+    sfx.waystone();
+    say(`◆ ${waystone.name} lit! ${state.litWaystones.length}/5 waystones (+10 coins)`, 4.5);
+    return;
+  }
+  if (dist(p, state.boat) < 128) {
+    state.sailing = true;
+    p.x = state.boat.x; p.y = state.boat.y; p.angle = state.boat.angle;
+    sfx.sail();
+    say('⛵ Sailboat! WASD to sail the coast, E near shore to step ashore.', 4);
     return;
   }
   if (dist(p, state.scooter) < 95) {
@@ -188,8 +243,8 @@ function update(dt) {
   const len = Math.hypot(dx, dy);
   state.player.moving = len > 0;
   const run = keys.has('shift');
-  const base = state.riding ? 430 : (run ? 275 : 185);
-  state.speed = len > 0 ? (state.riding ? 58 : 0) : 0;
+  const base = state.sailing ? 330 : state.riding ? 430 : (run ? 275 : 185);
+  state.speed = len > 0 ? (state.sailing ? 17 : state.riding ? 58 : 0) : 0;
   if (len > 0) {
     dx /= len; dy /= len;
     state.player.angle = Math.atan2(dy, dx);
@@ -213,8 +268,11 @@ function update(dt) {
   // Prompt.
   state.prompt = '';
   if (!state.won) {
-    if (state.riding) state.prompt = 'E — park scooter';
+    if (state.sailing) state.prompt = 'E — step ashore (near the shore)';
+    else if (state.riding) state.prompt = 'E — park scooter';
     else if (state.objective && dist(state.player, state.objective) < 180) state.prompt = 'E — talk / finish here ★';
+    else if (nearestWaystone()) state.prompt = `E — light the ${nearestWaystone().name} ◆`;
+    else if (dist(state.player, state.boat) < 128) state.prompt = 'E — board the sailboat ⛵';
     else if (dist(state.player, state.scooter) < 95) state.prompt = 'E — ride the scooter 🛵';
     else if (nearestNpc()) state.prompt = `E — talk to ${nearestNpc().name}`;
   }
@@ -243,42 +301,54 @@ function frame() {
 // Deterministic screenshot states: real gameplay states, posed by query.
 function poseShot(name) {
   const poses = {
-    opening() {
-      state.player.x = 380; state.player.y = 1020; state.player.angle = -0.4; state.player.facing = 1;
-      state.scooter = { x: 475, y: 1052, angle: 0.15 };
-      say('Old Fen: "Morning, courier! Mara at Market Square has a parcel."', 99);
-    },
-    market() {
-      state.taskStage = 'go-to'; state.coins = 30; state.shellsFound = 3;
-      SHELLS.slice(0, 3).forEach((s) => { s.taken = true; });
-      state.player.x = 760; state.player.y = 905; state.player.moving = true; state.player.angle = 0.2;
-      state.scooter = { x: 580, y: 925, angle: -0.2 };
-      say('Parcel in your satchel! Follow the gold route to Windmill Farm 📦', 99);
-    },
-    bridge() {
-      state.taskIndex = 2; state.taskStage = 'go-to'; state.tasksDone = 2;
-      state.coins = 85; state.shellsFound = 7;
-      SHELLS.slice(0, 7).forEach((s) => { s.taken = true; });
-      state.riding = true; state.speed = 58;
-      state.player.x = 1250; state.player.y = 760; state.player.angle = 0.12; state.player.facing = 1;
-      state.dusk = true;
-      say('Bram: "Ships need that light tonight. Ride, courier, ride!"', 99);
-    },
-    win() {
-      state.taskIndex = 2; state.tasksDone = 3; state.coins = 135; state.shellsFound = 9;
-      SHELLS.slice(0, 9).forEach((s) => { s.taken = true; });
-      state.beaconLit = true; state.dusk = true; state.won = true; state.winTime = '11:42';
-      state.riding = true; state.speed = 0;
-      state.player.x = 2010; state.player.y = 380; state.player.angle = -0.7;
+    atlas() {
+      // Whole-panel parchment atlas mid-task: route, districts, legend.
+      state.taskStage = 'go-to'; state.coins = 50; state.shellsFound = 3;
+      SHELLS.slice(0, 3).forEach((sh) => { sh.taken = true; });
+      state.litWaystones = ['sandy-coast', 'market-town'];
+      state.player.x = 760; state.player.y = 905; state.player.angle = 0.2; state.player.facing = 1;
+      state.scooter = { x: 640, y: 945, angle: -0.2 };
       state.dialogue = '';
       state.showMap = true;
     },
+    harbour() {
+      // Sailing the bay off Port Sable, task 1 route on the minimap.
+      state.coins = 25; state.shellsFound = 2;
+      SHELLS.slice(0, 2).forEach((sh) => { sh.taken = true; });
+      state.litWaystones = ['sandy-coast'];
+      state.sailing = true; state.speed = 17;
+      state.player.x = 295; state.player.y = 1292; state.player.angle = 0.04; state.player.facing = 1;
+      state.boat = { x: 295, y: 1292, angle: 0.04 };
+      state.scooter = { x: 645, y: 1152, angle: 0.3 };
+      say('Old Fen: "Sail the coast, courier — Mara has a parcel!"', 99);
+    },
+    bridge() {
+      state.taskIndex = 2; state.taskStage = 'go-to'; state.tasksDone = 2;
+      state.coins = 115; state.shellsFound = 7;
+      SHELLS.slice(0, 7).forEach((sh) => { sh.taken = true; });
+      state.litWaystones = ['sandy-coast', 'market-town', 'golden-fields'];
+      state.riding = true; state.speed = 58;
+      state.player.x = 1250; state.player.y = 760; state.player.angle = 0.12; state.player.facing = 1;
+      state.dusk = true; state.raining = true;
+      say('Bram: "Ships need that light tonight. Ride!"', 99);
+    },
+    win() {
+      state.taskIndex = 2; state.tasksDone = 3; state.coins = 170; state.shellsFound = 9;
+      SHELLS.slice(0, 9).forEach((sh) => { sh.taken = true; });
+      state.litWaystones = WAYSTONES.map((ws) => ws.id);
+      state.beaconLit = true; state.dusk = true; state.won = true; state.winTime = '14:26';
+      state.riding = true; state.speed = 0;
+      state.player.x = 1835; state.player.y = 330; state.player.angle = -0.7; state.player.facing = 1;
+      state.dialogue = '';
+      state.showMap = false;
+    },
   };
   if (poses[name]) poses[name]();
-  state.time = 12.5;
+  state.time = name === 'win' ? 10.2 : 12.5;
   update(0);
-  state.time = 12.5;
+  state.time = name === 'win' ? 10.2 : 12.5;
   if (name === 'bridge') state.speed = 58;
+  if (name === 'harbour') state.speed = 17;
   frame();
 }
 
@@ -288,6 +358,10 @@ function runTests() {
   check('six landmarks', LANDMARKS.length === 6);
   check('three chained tasks', TASKS.length === 3 && TASKS[0].to === 'farm' && TASKS[2].to === 'lighthouse');
   check('twelve shells', SHELLS.length === 12);
+  check('five districts', DISTRICTS.length === 5);
+  check('five waystones, one per district', WAYSTONES.length === 5
+    && DISTRICTS.every((d) => WAYSTONES.some((ws) => ws.id === d.id)));
+  check('boat starts on the sea', isSea(state.boat.x, state.boat.y) === true);
   check('river blocks walking', blocked(RIVER.x, 300) === true);
   check('bridge crosses river', blocked(RIVER.x, RIVER.bridgeY) === false);
   check('shallows wadeable on foot', blocked(RIVER.x, RIVER.shallowY) === false);
@@ -309,8 +383,15 @@ function runTests() {
   state.player.x = 2050; state.player.y = 300; interact();
   check('beacon lit and won', state.won === true && state.beaconLit === true);
   check('coins paid', state.coins === 75);
-  // Movement + vehicle.
+  // Waystone: lights once, pays once.
   state.won = false;
+  const coinsBefore = state.coins;
+  state.player.x = WAYSTONES[1].x; state.player.y = WAYSTONES[1].y;
+  interact();
+  check('waystone lights', state.litWaystones.length === 1 && state.coins === coinsBefore + 10);
+  interact();
+  check('waystone does not relight', state.litWaystones.length === 1 && state.coins === coinsBefore + 10);
+  // Movement + vehicles.
   state.player.x = 700; state.player.y = 920; state.scooter = { x: 720, y: 920, angle: 0 };
   interact();
   check('scooter mounts', state.riding === true);
@@ -318,6 +399,22 @@ function runTests() {
   check('scooter crosses ground fast', state.player.x > 880);
   interact();
   check('scooter parks', state.riding === false);
+  // Sailboat: board at the jetty, sail the sea, never onto land, step ashore.
+  state.player.x = 335; state.player.y = 1155;
+  interact();
+  check('boat boards at jetty', state.sailing === true && isSea(state.player.x, state.player.y));
+  keys.add('d'); for (let i = 0; i < 12; i++) update(0.05); keys.delete('d');
+  check('boat sails east on the sea', state.player.x > 480 && isSea(state.player.x, state.player.y));
+  check('boat cannot be on land', blockedAt(state.player.x, 900, 'boat') === true
+    && blockedAt(state.player.x, state.player.y, 'boat') === false);
+  const seaY = state.player.y;
+  keys.add('w'); for (let i = 0; i < 30; i++) update(0.05); keys.delete('w');
+  check('boat stops at the shore', state.player.y <= seaY && isSea(state.player.x, state.player.y)
+    && blockedAt(state.player.x, state.player.y - 34, 'boat') === true);
+  interact();
+  check('steps ashore, boat moored', state.sailing === false
+    && !isSea(state.player.x, state.player.y) && isSea(state.boat.x, state.boat.y));
+  check('walker still blocked by sea', blocked(300, 1300) === true);
   const failed = results.filter((r) => r.startsWith('FAIL'));
   const summary = failed.length ? `TEST FAIL ${failed.length}/${results.length}` : `TEST PASS ${results.length}/${results.length}`;
   document.title = summary;
