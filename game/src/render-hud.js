@@ -2,10 +2,10 @@
 // icons and live route, full parchment atlas map with labelled districts,
 // landmarks and legend, dialogue, help and the side win panel. Every map
 // is drawn from world-data, so it always matches the world crossed.
-import { WORLD, LANDMARKS, DISTRICTS, WAYSTONES, ROADS, RIVER, shoreY } from './world-data.js';
+import { WORLD, LANDMARKS, DISTRICTS, WAYSTONES, ROADS, RIVER, TASKS, shoreY } from './world-data.js';
 import { roundedPanel } from './render-world.js';
 
-const SCOPE = '6 landmarks · 3 tasks · 2 vehicles · 5 waystones · 12 shells';
+const SCOPE = '6 landmarks · 3 tasks · 3 vehicles · 5 waystones · 12 shells';
 
 function drawMapShape(ctx, x, y, w, h, state, big) {
   const sx = (wx) => x + (wx / WORLD.w) * w;
@@ -93,6 +93,8 @@ function drawMapShape(ctx, x, y, w, h, state, big) {
   ctx.fillText('⛵', sx(boatPos.x), sy(boatPos.y) + (big ? 8 : 6));
   const scooterPos = state.riding ? state.player : state.scooter;
   ctx.fillText('🛵', sx(scooterPos.x), sy(scooterPos.y) + (big ? 8 : 6));
+  const gliderPos = state.gliding ? state.player : state.glider;
+  ctx.fillText('🪂', sx(gliderPos.x), sy(gliderPos.y) + (big ? 8 : 6));
   // Landmarks: icon discs everywhere, full names on the atlas.
   for (const lm of LANDMARKS) {
     ctx.fillStyle = lm.colour;
@@ -168,7 +170,8 @@ export function drawHud(ctx, state) {
       `🐚 ${state.shellsFound}/12`,
       `✓ ${state.tasksDone}/3 tasks`,
       `◆ ${state.litWaystones.length}/5 waystones`,
-      state.sailing ? `⛵ ${Math.round(state.speed)} kn`
+      state.gliding ? `🪂 ${Math.round(state.speed)} km/h`
+        : state.sailing ? `⛵ ${Math.round(state.speed)} kn`
         : state.riding ? `🛵 ${Math.round(state.speed)} km/h` : '🚶 on foot',
       state.dusk ? '🌆 dusk' : '☀️ day',
     ];
@@ -184,13 +187,40 @@ export function drawHud(ctx, state) {
     roundedPanel(ctx, 16, 480 - 46, 700, 34, 17, 'rgba(13,30,42,0.78)');
     ctx.font = 'bold 15px system-ui, sans-serif'; ctx.textAlign = 'left';
     ctx.fillStyle = '#fff7e6';
-    ctx.fillText('WASD move · Shift run · E talk / ride / sail / light waystone · M atlas · N dusk · H help', 30, 480 - 24);
+    ctx.fillText('WASD move · Shift run · E talk / ride / sail / glide / light · M atlas · N dusk · H help', 30, 480 - 24);
   }
   // Minimap, top-right, with landmark icons and route.
   drawMapShape(ctx, 1280 - 316, 20, 296, 173, state, false);
   ctx.font = 'bold 14px system-ui, sans-serif'; ctx.textAlign = 'center';
   ctx.fillStyle = '#fff7e6';
   ctx.fillText('MAP · M for atlas', 1280 - 168, 214);
+  // Quest log under the minimap: every task, its state, and the route.
+  if (!state.won && !state.showMap) {
+    const qx = 1280 - 316, qy = 228, qw = 296, qh = 126;
+    roundedPanel(ctx, qx, qy, qw, qh, 14, 'rgba(13,30,42,0.88)');
+    ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.roundRect(qx, qy, qw, qh, 14); ctx.stroke();
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#ffd166'; ctx.font = '900 15px system-ui, sans-serif';
+    ctx.fillText('QUEST LOG', qx + 16, qy + 24);
+    ctx.fillStyle = '#f2c879'; ctx.font = 'bold 13.5px system-ui, sans-serif'; ctx.textAlign = 'right';
+    ctx.fillText(`◆ ${state.litWaystones.length}/5 · 🐚 ${state.shellsFound}/12`, qx + qw - 14, qy + 24);
+    ctx.textAlign = 'left'; ctx.font = 'bold 15px system-ui, sans-serif';
+    TASKS.forEach((tk, i) => {
+      const done = i < state.tasksDone, current = i === state.taskIndex;
+      const y = qy + 50 + i * 23;
+      ctx.fillStyle = done ? '#8bc34a' : current ? '#ffd166' : '#9fb6bd';
+      ctx.fillText(done ? '✓' : current ? '★' : '○', qx + 16, y);
+      ctx.fillStyle = done ? '#cfe3ec' : current ? '#fff7e6' : '#9fb6bd';
+      ctx.fillText(tk.title.replace(/^TASK \d+ · /, ''), qx + 40, y);
+    });
+    if (state.objective) {
+      const d = Math.round(Math.hypot(state.player.x - state.objective.x,
+        state.player.y - state.objective.y) / 2);
+      ctx.fillStyle = '#f2c879'; ctx.font = 'bold 13.5px system-ui, sans-serif';
+      ctx.fillText(`➤ route to ${state.objective.name} · ${d} m`, qx + 16, qy + qh - 12);
+    }
+  }
   // Interact prompt.
   if (state.prompt && !state.won && !state.showMap) {
     ctx.font = 'bold 19px system-ui, sans-serif';
@@ -225,13 +255,13 @@ export function drawFullMap(ctx, state) {
   ctx.textAlign = 'center';
   ctx.fillStyle = '#4a3220';
   ctx.font = '900 31px Georgia, serif';
-  ctx.fillText('TIDELIGHT VALE — ATLAS OF THE VALLEY', 470, 58);
+  ctx.fillText('TIDELIGHT VALE — ATLAS OF THE VALLEY', 470, 50);
   ctx.font = 'bold 16px system-ui, sans-serif';
   ctx.fillStyle = '#8a4b2a';
-  ctx.fillText(SCOPE, 470, 84);
-  drawMapShape(ctx, 44, 100, 852, 340, state, true);
+  ctx.fillText(SCOPE, 470, 74);
+  drawMapShape(ctx, 44, 90, 852, 326, state, true);
   // Compass rose.
-  ctx.save(); ctx.translate(860, 152);
+  ctx.save(); ctx.translate(860, 142);
   ctx.fillStyle = '#8a4b2a';
   ctx.beginPath(); ctx.moveTo(0, -26); ctx.lineTo(7, 0); ctx.lineTo(0, 26); ctx.lineTo(-7, 0); ctx.closePath(); ctx.fill();
   ctx.fillStyle = '#b98d4f';
@@ -241,24 +271,25 @@ export function drawFullMap(ctx, state) {
   ctx.restore();
   // Legend + current task panel, right side.
   const lx = 928, lw = 312;
-  roundedPanel(ctx, lx, 100, lw, 340, 16, 'rgba(255,247,230,0.75)');
+  roundedPanel(ctx, lx, 90, lw, 326, 16, 'rgba(255,247,230,0.75)');
   ctx.strokeStyle = '#8a5a33'; ctx.lineWidth = 2.5;
-  ctx.beginPath(); ctx.roundRect(lx, 100, lw, 340, 16); ctx.stroke();
+  ctx.beginPath(); ctx.roundRect(lx, 90, lw, 326, 16); ctx.stroke();
   ctx.textAlign = 'left';
   ctx.fillStyle = '#4a3220';
   ctx.font = '900 20px Georgia, serif';
-  ctx.fillText('LEGEND', lx + 22, 136);
+  ctx.fillText('LEGEND', lx + 22, 122);
   const rows = [
     ['route', 'Gold route to your objective'],
     ['★', 'Objective — finish it here'],
     ['◆', `Waystone beacon · ${state.litWaystones.length}/5 lit`],
     ['⛵', 'Sailboat — E at the jetty'],
     ['🛵', 'Scooter — E to ride / park'],
+    ['🪂', 'Glider — E at Pine Shrine'],
     ['➤', 'You, the courier'],
   ];
   ctx.font = 'bold 16.5px system-ui, sans-serif';
   rows.forEach(([mark, text], i) => {
-    const y = 170 + i * 32;
+    const y = 152 + i * 28;
     if (mark === 'route') {
       ctx.strokeStyle = '#e4572e'; ctx.lineWidth = 5; ctx.setLineDash([7, 5]);
       ctx.beginPath(); ctx.moveTo(lx + 20, y - 6); ctx.lineTo(lx + 52, y - 6); ctx.stroke();
@@ -278,7 +309,7 @@ export function drawFullMap(ctx, state) {
     lines.forEach((line, j) => ctx.fillText(line, lx + 64, y + j * 19));
   });
   // Current task under the legend.
-  const ty = 170 + rows.length * 32 + 16;
+  const ty = 152 + rows.length * 28 + 14;
   ctx.strokeStyle = '#b98d4f'; ctx.lineWidth = 2;
   ctx.beginPath(); ctx.moveTo(lx + 22, ty - 24); ctx.lineTo(lx + lw - 22, ty - 24); ctx.stroke();
   ctx.fillStyle = '#8a4b2a';
@@ -292,7 +323,7 @@ export function drawFullMap(ctx, state) {
   ctx.textAlign = 'center';
   ctx.fillStyle = '#4a3220';
   ctx.font = 'bold 15px system-ui, sans-serif';
-  ctx.fillText('M or Esc to close · sail the south coast, ride the roads, light all 5 waystones', 640, 464);
+  ctx.fillText('M or Esc to close · sail the coast, ride the roads, glide from the shrine', 640, 446);
 }
 
 export function drawHelp(ctx) {
@@ -312,36 +343,37 @@ export function drawHelp(ctx) {
     '🏃  Shift — run      🖱  hold mouse — walk toward it',
     '🛵  E by the red scooter — ride it (E again to park)',
     '⛵  E at the Port Sable jetty — sail the south coast',
+    '🪂  E by the shrine glider — fly the vale, land on clear ground',
     '◆  E by a district waystone — light its beacon',
     '💬  E by a person — talk, take and finish tasks',
     '🗺  M — parchment atlas: districts, route, legend',
     '🌆  N — dusk      🌧  T — rain      P — pause',
     '★  3 tasks: parcel → lost cat → light the beacon.',
   ];
-  lines.forEach((line, i) => ctx.fillText(line, 356, 158 + i * 31));
+  lines.forEach((line, i) => ctx.fillText(line, 356, 156 + i * 29));
 }
 
 export function drawWin(ctx, state) {
   // Side panel: the lit lighthouse and its beam stay in full view.
-  roundedPanel(ctx, 22, 66, 372, 348, 24, 'rgba(13,30,42,0.94)');
+  roundedPanel(ctx, 22, 80, 356, 320, 24, 'rgba(13,30,42,0.94)');
   ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 4;
-  ctx.beginPath(); ctx.roundRect(22, 66, 372, 348, 24); ctx.stroke();
+  ctx.beginPath(); ctx.roundRect(22, 80, 356, 320, 24); ctx.stroke();
   ctx.textAlign = 'center';
-  ctx.font = '50px system-ui, sans-serif';
-  ctx.fillText('🗼✨', 208, 140);
+  ctx.font = '42px system-ui, sans-serif';
+  ctx.fillText('🗼✨', 200, 146);
   ctx.fillStyle = '#ffd166';
-  ctx.font = '900 34px system-ui, sans-serif';
-  ctx.fillText('THE TIDELIGHT', 208, 190);
-  ctx.fillText('BURNS!', 208, 230);
+  ctx.font = '900 33px system-ui, sans-serif';
+  ctx.fillText('THE TIDELIGHT', 200, 190);
+  ctx.fillText('BURNS!', 200, 228);
   ctx.fillStyle = '#fff7e6';
-  ctx.font = 'bold 17.5px system-ui, sans-serif';
-  ctx.fillText('Parcel delivered · Miso home', 208, 266);
-  ctx.fillText('Beacon lit before the storm', 208, 292);
+  ctx.font = 'bold 17px system-ui, sans-serif';
+  ctx.fillText('Parcel delivered · Miso home', 200, 260);
+  ctx.fillText('Beacon lit before the storm', 200, 284);
   ctx.font = 'bold 19px system-ui, sans-serif';
-  ctx.fillText(`🪙 ${state.coins} coins   ⏱ ${state.winTime}`, 208, 322);
-  ctx.fillText(`🐚 ${state.shellsFound}/12 shells   ◆ ${state.litWaystones.length}/5 waystones`, 208, 350);
+  ctx.fillText(`🪙 ${state.coins} coins   ⏱ ${state.winTime}`, 200, 316);
+  ctx.fillText(`🐚 ${state.shellsFound}/12 shells   ◆ ${state.litWaystones.length}/5 waystones`, 200, 342);
   ctx.fillStyle = '#cfe3ec';
   ctx.font = '15.5px system-ui, sans-serif';
-  ctx.fillText('You crossed the whole vale — on foot,', 208, 380);
-  ctx.fillText('by scooter and by sail. Press R to replay.', 208, 400);
+  ctx.fillText('You crossed the whole vale — foot, scooter,', 200, 368);
+  ctx.fillText('sail and glider. Press R to replay.', 200, 388);
 }

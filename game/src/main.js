@@ -1,10 +1,11 @@
 // TIDELIGHT VALE — open-world courier adventure. Cross one illustrated
-// valley on foot, by scooter or by sailboat: deliver a parcel, rescue a
+// valley on foot, by scooter, sailboat or thermal glider: deliver a
+// parcel, rescue a
 // cat, light five district waystones and the lighthouse. Keyboard +
 // mouse, static files, no network.
-import { WORLD, VIEW, LANDMARKS, DISTRICTS, WAYSTONES, BOAT_START, isSea, shoreY,
+import { WORLD, VIEW, LANDMARKS, DISTRICTS, WAYSTONES, BOAT_START, GLIDER_START, isSea, shoreY,
   landmarkById, TASKS, NPCS, SHELLS, HOUSES, RIVER } from './world-data.js';
-import { drawWorld } from './render-world.js';
+import { drawWorld, clampLabelX } from './render-world.js';
 import { drawHud, drawFullMap, drawHelp, drawWin } from './render-hud.js';
 import { sfx, toggleMute } from './audio-synth.js';
 
@@ -19,7 +20,8 @@ const state = {
   player: { x: 360, y: 1040, angle: -0.5, facing: 1, moving: false },
   scooter: { x: 700, y: 920, angle: 0.3 },
   boat: { ...BOAT_START },
-  riding: false, sailing: false, speed: 0,
+  glider: { ...GLIDER_START },
+  riding: false, sailing: false, gliding: false, speed: 0,
   litWaystones: [],
   taskIndex: 0, taskStage: 'go-from', tasksDone: 0,
   coins: 0, shellsFound: 0, carryingCat: false, catHere: false,
@@ -28,7 +30,8 @@ const state = {
   dialogue: '', dialogueUntil: 0, prompt: '',
   npcs: NPCS.map((n, i) => {
     const home = landmarkById(n.home);
-    return { ...n, x: home.x + 60, y: home.y + 40, hx: home.x + 60, hy: home.y + 40,
+    const hx = home.x + (n.dx ?? 60), hy = home.y + (n.dy ?? 40);
+    return { ...n, x: hx, y: hy, hx, hy,
       phase: i * 1.7, moving: false, facing: 1 };
   }),
   get task() { return TASKS[Math.min(this.taskIndex, TASKS.length - 1)]; },
@@ -51,6 +54,9 @@ function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
 // the sailboat floats only on the sea — never on land.
 function blockedAt(x, y, mode) {
   if (mode === 'boat') return !isSea(x, y);
+  // The glider flies over river, sea and rooftops — only the vale edge
+  // stops it. Landing is checked separately, on clear ground only.
+  if (mode === 'glider') return x < 60 || y < 70 || x > WORLD.w - 60 || y > WORLD.h - 60;
   if (x < 36 || y < 36 || x > WORLD.w - 36 || y > WORLD.h - 36) return true;
   // River: cross at the Stone Bridge or wade the farm shallows.
   if (Math.abs(x - RIVER.x) < RIVER.halfWidth - 6) {
@@ -67,7 +73,7 @@ function blockedAt(x, y, mode) {
   return false;
 }
 function blocked(x, y) {
-  return blockedAt(x, y, state.sailing ? 'boat' : state.riding ? 'scooter' : 'foot');
+  return blockedAt(x, y, state.gliding ? 'glider' : state.sailing ? 'boat' : state.riding ? 'scooter' : 'foot');
 }
 function nearestWaystone() {
   let best = null, bestD = 92;
@@ -138,6 +144,16 @@ function completeTask() {
 function interact() {
   if (state.won) return;
   const p = state.player;
+  if (state.gliding) {
+    if (blockedAt(p.x, p.y, 'foot')) {
+      say('No landing here — glide on to clear ground, courier.', 3.5);
+      return;
+    }
+    state.gliding = false;
+    state.glider = { x: p.x, y: p.y, angle: p.angle };
+    say('🪂 Landed. The vale is yours on foot, too.', 3);
+    return;
+  }
   if (state.sailing) {
     // Step ashore only near the shore; deep water keeps you aboard.
     if (p.y - shoreY(p.x) > 195) {
@@ -201,6 +217,13 @@ function interact() {
     say(`◆ ${waystone.name} lit! ${state.litWaystones.length}/5 waystones (+10 coins)`, 4.5);
     return;
   }
+  if (dist(p, state.glider) < 100) {
+    state.gliding = true;
+    p.x = state.glider.x; p.y = state.glider.y; p.angle = state.glider.angle;
+    sfx.sail();
+    say('🪂 Thermal glider! WASD to fly the vale, E to land on clear ground.', 4);
+    return;
+  }
   if (dist(p, state.boat) < 128) {
     state.sailing = true;
     p.x = state.boat.x; p.y = state.boat.y; p.angle = state.boat.angle;
@@ -243,8 +266,8 @@ function update(dt) {
   const len = Math.hypot(dx, dy);
   state.player.moving = len > 0;
   const run = keys.has('shift');
-  const base = state.sailing ? 330 : state.riding ? 430 : (run ? 275 : 185);
-  state.speed = len > 0 ? (state.sailing ? 17 : state.riding ? 58 : 0) : 0;
+  const base = state.gliding ? 395 : state.sailing ? 330 : state.riding ? 430 : (run ? 275 : 185);
+  state.speed = len > 0 ? (state.gliding ? 46 : state.sailing ? 17 : state.riding ? 58 : 0) : 0;
   if (len > 0) {
     dx /= len; dy /= len;
     state.player.angle = Math.atan2(dy, dx);
@@ -255,8 +278,9 @@ function update(dt) {
     if (!blocked(state.player.x, ny)) state.player.y = ny;
     if (state.riding && Math.floor(state.time * 9) !== Math.floor((state.time - dt) * 9)) sfx.engine();
   }
-  // Shells.
+  // Shells (gathered on the ground, never from the air).
   for (const shell of SHELLS) {
+    if (state.gliding) break;
     if (!shell.taken && dist(state.player, shell) < 42) {
       shell.taken = true;
       state.shellsFound += 1;
@@ -268,10 +292,12 @@ function update(dt) {
   // Prompt.
   state.prompt = '';
   if (!state.won) {
-    if (state.sailing) state.prompt = 'E — step ashore (near the shore)';
+    if (state.gliding) state.prompt = 'E — land the glider (clear ground)';
+    else if (state.sailing) state.prompt = 'E — step ashore (near the shore)';
     else if (state.riding) state.prompt = 'E — park scooter';
     else if (state.objective && dist(state.player, state.objective) < 180) state.prompt = 'E — talk / finish here ★';
     else if (nearestWaystone()) state.prompt = `E — light the ${nearestWaystone().name} ◆`;
+    else if (dist(state.player, state.glider) < 100) state.prompt = 'E — launch the thermal glider 🪂';
     else if (dist(state.player, state.boat) < 128) state.prompt = 'E — board the sailboat ⛵';
     else if (dist(state.player, state.scooter) < 95) state.prompt = 'E — ride the scooter 🛵';
     else if (nearestNpc()) state.prompt = `E — talk to ${nearestNpc().name}`;
@@ -319,18 +345,22 @@ function poseShot(name) {
       state.sailing = true; state.speed = 17;
       state.player.x = 295; state.player.y = 1292; state.player.angle = 0.04; state.player.facing = 1;
       state.boat = { x: 295, y: 1292, angle: 0.04 };
-      state.scooter = { x: 645, y: 1152, angle: 0.3 };
+      state.scooter = { x: 648, y: 1188, angle: 0 };
       say('Old Fen: "Sail the coast, courier — Mara has a parcel!"', 99);
     },
     bridge() {
+      // Gliding over the Stone Bridge at dusk in the rain, task 3 route
+      // on the minimap and quest log; Pip, who counts its stones, below.
       state.taskIndex = 2; state.taskStage = 'go-to'; state.tasksDone = 2;
       state.coins = 115; state.shellsFound = 7;
       SHELLS.slice(0, 7).forEach((sh) => { sh.taken = true; });
       state.litWaystones = ['sandy-coast', 'market-town', 'golden-fields'];
-      state.riding = true; state.speed = 58;
-      state.player.x = 1250; state.player.y = 760; state.player.angle = 0.12; state.player.facing = 1;
+      state.gliding = true; state.speed = 46;
+      state.player.x = 1250; state.player.y = 742; state.player.angle = 0.1; state.player.facing = 1;
+      state.glider = { x: 1250, y: 742, angle: 0.1 };
+      state.scooter = { x: 1090, y: 905, angle: -0.25 };
       state.dusk = true; state.raining = true;
-      say('Bram: "Ships need that light tonight. Ride!"', 99);
+      say('Pip: "214 stones — and you are flying over them!"', 99);
     },
     win() {
       state.taskIndex = 2; state.tasksDone = 3; state.coins = 170; state.shellsFound = 9;
@@ -338,16 +368,19 @@ function poseShot(name) {
       state.litWaystones = WAYSTONES.map((ws) => ws.id);
       state.beaconLit = true; state.dusk = true; state.won = true; state.winTime = '14:26';
       state.riding = true; state.speed = 0;
-      state.player.x = 1835; state.player.y = 330; state.player.angle = -0.7; state.player.facing = 1;
+      state.player.x = 1880; state.player.y = 270; state.player.angle = -0.35; state.player.facing = 1;
       state.dialogue = '';
       state.showMap = false;
     },
   };
   if (poses[name]) poses[name]();
-  state.time = name === 'win' ? 10.2 : 12.5;
+  // Per-shot clock: NPC loops, rain and the lighthouse beam land clear
+  // of the HUD in each frame.
+  const shotTime = { win: 51.2, bridge: 26.0 }[name] ?? 12.5;
+  state.time = shotTime;
   update(0);
-  state.time = name === 'win' ? 10.2 : 12.5;
-  if (name === 'bridge') state.speed = 58;
+  state.time = shotTime;
+  if (name === 'bridge') state.speed = 46;
   if (name === 'harbour') state.speed = 17;
   frame();
 }
@@ -415,6 +448,25 @@ function runTests() {
   check('steps ashore, boat moored', state.sailing === false
     && !isSea(state.player.x, state.player.y) && isSea(state.boat.x, state.boat.y));
   check('walker still blocked by sea', blocked(300, 1300) === true);
+  // Thermal glider: launches at the shrine, flies over river and sea,
+  // refuses to land on water, lands on clear ground and stays parked.
+  check('glider starts by the shrine', Math.hypot(state.glider.x - 900, state.glider.y - 330) < 160);
+  check('glider flies over river and sea', blockedAt(RIVER.x, 300, 'glider') === false
+    && blockedAt(300, 1300, 'glider') === false && blockedAt(10, 300, 'glider') === true);
+  state.player.x = state.glider.x; state.player.y = state.glider.y;
+  interact();
+  check('glider launches', state.gliding === true);
+  state.player.x = 300; state.player.y = 1300;
+  interact();
+  check('glider will not land on the sea', state.gliding === true);
+  state.player.x = 1500; state.player.y = 560;
+  keys.add('d'); for (let i = 0; i < 10; i++) update(0.05); keys.delete('d');
+  check('glider crosses ground fast', state.player.x > 1650);
+  interact();
+  check('glider lands and parks', state.gliding === false
+    && state.glider.x === state.player.x && state.glider.y === state.player.y);
+  check('labels clamp inside the frame', clampLabelX(20, 200, 610) === 718
+    && clampLabelX(5000, 200, 610) === 610 + 1280 - 108);
   const failed = results.filter((r) => r.startsWith('FAIL'));
   const summary = failed.length ? `TEST FAIL ${failed.length}/${results.length}` : `TEST PASS ${results.length}/${results.length}`;
   document.title = summary;

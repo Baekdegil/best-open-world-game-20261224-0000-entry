@@ -2,7 +2,7 @@
 // NW, market town centre, golden fields E, rocky lighthouse hill NE, sandy
 // coast S), sea and river, landmarks, waystone beacons, people, scooter
 // and sailboat. Large shapes and saturated colour so frames read at once.
-import { WORLD, LANDMARKS, ROADS, RIVER, HOUSES, STALLS, TREES, FLOWERS, SHELLS,
+import { WORLD, VIEW, LANDMARKS, ROADS, RIVER, HOUSES, STALLS, TREES, FLOWERS, SHELLS,
   PINES, ROCKS, HAY, WAYSTONES, shoreY } from './world-data.js';
 
 export function roundedPanel(ctx, x, y, w, h, r, fill) {
@@ -11,9 +11,18 @@ export function roundedPanel(ctx, x, y, w, h, r, fill) {
   ctx.fillStyle = fill;
   ctx.fill();
 }
-export function labelPlate(ctx, text, x, y, colour) {
+// Keep a world label plate fully inside the camera view: labels at the
+// frame edge slide inward instead of clipping off-screen.
+export function clampLabelX(x, w, camX) {
+  return Math.max(camX + w / 2 + 8, Math.min(camX + VIEW.w - w / 2 - 8, x));
+}
+export function labelPlate(ctx, text, x, y, colour, cam) {
   ctx.font = 'bold 17px system-ui, sans-serif';
   const w = ctx.measureText(text).width + 22;
+  if (cam) {
+    x = clampLabelX(x, w, cam.x);
+    y = Math.max(cam.y + 20, Math.min(cam.y + VIEW.h - 20, y));
+  }
   roundedPanel(ctx, x - w / 2, y - 15, w, 30, 15, 'rgba(16,34,46,0.82)');
   ctx.strokeStyle = colour; ctx.lineWidth = 2;
   ctx.beginPath(); ctx.roundRect(x - w / 2, y - 15, w, 30, 15); ctx.stroke();
@@ -297,6 +306,78 @@ export function drawScooter(ctx, x, y, angle, t, riding) {
   ctx.restore();
 }
 
+
+// Seated rider: bent legs to the footboard, arms forward to the bars —
+// never standing through the scooter.
+export function drawRider(ctx, x, y, colour, t, facing, scarf) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(1.32, 1.32); ctx.translate(-x, -y);
+  const bob = Math.sin(t * 9) * 0.8;
+  ctx.strokeStyle = '#34495e'; ctx.lineWidth = 8; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  for (const dy of [0, 5]) {
+    ctx.beginPath();
+    ctx.moveTo(x - 3, y + 4 + dy - bob);
+    ctx.lineTo(x + facing * 17, y + 12 + dy - bob);
+    ctx.lineTo(x + facing * 15, y + 27 + dy - bob);
+    ctx.stroke();
+  }
+  ctx.fillStyle = colour;
+  ctx.beginPath(); ctx.roundRect(x - 13, y - 20 - bob, 26, 30, 10); ctx.fill();
+  ctx.strokeStyle = colour; ctx.lineWidth = 7;
+  ctx.beginPath(); ctx.moveTo(x + facing * 8, y - 12 - bob);
+  ctx.lineTo(x + facing * 27, y - 4 - bob); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x - facing * 8, y - 10 - bob);
+  ctx.lineTo(x + facing * 22, y + 1 - bob); ctx.stroke();
+  ctx.fillStyle = '#f2c79b';
+  ctx.beginPath(); ctx.arc(x, y - 32 - bob, 12, 0, 7); ctx.fill();
+  ctx.fillStyle = '#4a3220';
+  ctx.beginPath(); ctx.arc(x, y - 36 - bob, 12, Math.PI, 0); ctx.fill();
+  ctx.fillRect(x - 12, y - 38 - bob, 24, 5);
+  if (scarf) {
+    ctx.fillStyle = '#ffd166';
+    ctx.fillRect(x - 11, y - 22 - bob, 22, 7);
+    const flutter = Math.sin(t * 8) * 4;
+    ctx.beginPath();
+    ctx.moveTo(x - facing * 8, y - 18 - bob);
+    ctx.lineTo(x - facing * 34, y - 10 - bob + flutter);
+    ctx.lineTo(x - facing * 32, y - bob + flutter);
+    ctx.lineTo(x - facing * 8, y - 10 - bob);
+    ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
+}
+
+// Thermal glider: a broad striped wing the courier hangs beneath. Parked
+// on the shrine hill until launched; in flight its shadow runs below.
+export function drawGlider(ctx, x, y, angle, t, flying) {
+  const lift = flying ? 34 + Math.sin(t * 2.2) * 4 : 0;
+  ctx.fillStyle = 'rgba(0,0,0,0.25)';
+  ctx.beginPath();
+  ctx.ellipse(x + (flying ? 30 : 0), y + (flying ? 62 : 18), flying ? 74 : 60, 11, 0, 0, 7);
+  ctx.fill();
+  ctx.save(); ctx.translate(x, y - lift); ctx.rotate(flying ? angle * 0.35 : angle);
+  const sway = flying ? Math.sin(t * 2.2) * 5 : 0;
+  const stripes = ['#e4572e', '#f2b04e', '#fff7e6', '#588b8b', '#fff7e6', '#f2b04e', '#e4572e'];
+  stripes.forEach((c, i) => {
+    const x0 = -105 + i * 30;
+    const edge = 10 + Math.abs(i - 3) * 5 + sway * (i - 3) / 3;
+    ctx.fillStyle = c;
+    ctx.beginPath();
+    ctx.moveTo(x0, edge);
+    ctx.quadraticCurveTo(x0 + 15, -46 + Math.abs(i - 3) * 4, x0 + 30, edge);
+    ctx.quadraticCurveTo(x0 + 15, 0, x0, edge);
+    ctx.closePath(); ctx.fill();
+  });
+  ctx.strokeStyle = '#5a3d24'; ctx.lineWidth = 3.5; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(-105, 24); ctx.quadraticCurveTo(0, -52, 105, 24); ctx.stroke();
+  ctx.lineWidth = 2.5;
+  for (const dx of [-62, -30, 30, 62]) {
+    ctx.beginPath(); ctx.moveTo(dx, -6 + Math.abs(dx) * 0.18); ctx.lineTo(0, 34); ctx.stroke();
+  }
+  ctx.fillStyle = '#8a5a33';
+  ctx.beginPath(); ctx.roundRect(-17, 30, 34, 9, 4); ctx.fill();
+  ctx.restore();
+}
+
 // The player's sailboat: big white sail, red hull, courier at the tiller
 // when sailing. Parked at the Port Sable jetty until boarded with E.
 export function drawBoat(ctx, x, y, angle, t, sailing) {
@@ -367,13 +448,25 @@ export function drawWaystones(ctx, cam, state) {
       ctx.fillStyle = '#fff3b0';
       ctx.beginPath(); ctx.ellipse(ws.x, ws.y - 84, 4, 8, 0, 0, 7); ctx.fill();
     }
-    ctx.font = 'bold 13px system-ui, sans-serif'; ctx.textAlign = 'center';
+  }
+}
+
+// Waystone name plates, drawn in the final label pass so trees and
+// rooftops never cover them; clamped fully inside the frame.
+export function drawWaystoneLabels(ctx, cam, state) {
+  ctx.font = 'bold 13px system-ui, sans-serif'; ctx.textAlign = 'center';
+  for (const ws of WAYSTONES) {
+    if (ws.x < cam.x - 130 || ws.x > cam.x + VIEW.w + 130
+      || ws.y < cam.y - 60 || ws.y > cam.y + VIEW.h + 10) continue;
+    const lit = state.litWaystones.includes(ws.id);
     const label = lit ? `◆ ${ws.name} · lit` : `◆ ${ws.name}`;
     const w = ctx.measureText(label).width + 16;
-    ctx.fillStyle = 'rgba(16,34,46,0.78)';
-    ctx.beginPath(); ctx.roundRect(ws.x - w / 2, ws.y + 34, w, 22, 11); ctx.fill();
+    const lx = clampLabelX(ws.x, w, cam.x);
+    const ly = Math.max(cam.y + 8, Math.min(cam.y + VIEW.h - 28, ws.y + 34));
+    ctx.fillStyle = 'rgba(16,34,46,0.82)';
+    ctx.beginPath(); ctx.roundRect(lx - w / 2, ly, w, 22, 11); ctx.fill();
     ctx.fillStyle = lit ? '#ffd166' : '#fff7e6';
-    ctx.fillText(label, ws.x, ws.y + 49);
+    ctx.fillText(label, lx, ly + 15);
   }
 }
 
@@ -463,31 +556,42 @@ export function drawWorld(ctx, cam, state) {
     ctx.fillText('★', x, y - 96 + Math.sin(t * 3) * 7);
   }
   for (const npc of state.npcs) {
+    if (npc.x < cam.x - 50 || npc.x > cam.x + VIEW.w + 50
+      || npc.y < cam.y - 30 || npc.y > cam.y + VIEW.h + 30) continue;
     drawPerson(ctx, npc.x, npc.y, npc.colour, t + npc.phase, npc.moving, npc.facing, false);
     ctx.font = 'bold 14px system-ui, sans-serif'; ctx.textAlign = 'center';
     ctx.fillStyle = 'rgba(16,34,46,0.75)';
     const w = ctx.measureText(npc.name).width + 14;
-    ctx.beginPath(); ctx.roundRect(npc.x - w / 2, npc.y - 90, w, 21, 10); ctx.fill();
-    ctx.fillStyle = '#fff7e6'; ctx.fillText(npc.name, npc.x, npc.y - 75);
+    const lx = clampLabelX(npc.x, w, cam.x);
+    ctx.beginPath(); ctx.roundRect(lx - w / 2, npc.y - 80, w, 21, 10); ctx.fill();
+    ctx.fillStyle = '#fff7e6'; ctx.fillText(npc.name, lx, npc.y - 65);
   }
   if (!state.riding) drawScooter(ctx, state.scooter.x, state.scooter.y, state.scooter.angle, t, false);
   if (!state.sailing) drawBoat(ctx, state.boat.x, state.boat.y, state.boat.angle, t, false);
-  if (state.sailing) {
+  if (!state.gliding) drawGlider(ctx, state.glider.x, state.glider.y, state.glider.angle, t, false);
+  if (state.gliding) {
+    drawGlider(ctx, state.player.x, state.player.y, state.player.angle, t, true);
+    drawPerson(ctx, state.player.x, state.player.y + 2, '#1d7a8c', t, false, state.player.facing, true);
+    if (state.carryingCat) drawCat(ctx, state.player.x + 30, state.player.y + 16, t);
+  } else if (state.sailing) {
     drawBoat(ctx, state.player.x, state.player.y, state.player.angle, t, true);
     drawPerson(ctx, state.player.x - Math.cos(state.player.angle) * 26,
       state.player.y - 18 - Math.sin(state.player.angle) * 10, '#1d7a8c', t, false, state.player.facing, true);
     if (state.carryingCat) drawCat(ctx, state.player.x + 34, state.player.y - 22, t);
   } else if (state.riding) {
     drawScooter(ctx, state.player.x, state.player.y + 8, state.player.angle, t, true);
-    drawPerson(ctx, state.player.x, state.player.y - 14, '#1d7a8c', t, false, state.player.facing, true);
+    drawRider(ctx, state.player.x - 4, state.player.y - 12, '#1d7a8c', t, state.player.facing, true);
     if (state.carryingCat) drawCat(ctx, state.player.x - 30, state.player.y - 26, t);
   } else {
     drawPerson(ctx, state.player.x, state.player.y, '#1d7a8c', t, state.player.moving, state.player.facing, true);
     if (state.carryingCat) drawCat(ctx, state.player.x + 24, state.player.y - 6, t);
   }
+  drawWaystoneLabels(ctx, cam, state);
   for (const lm of LANDMARKS) {
-    if (lm.x < cam.x - 160 || lm.x > cam.x + 1440 || lm.y < cam.y - 120 || lm.y > cam.y + 620) continue;
-    labelPlate(ctx, `${lm.icon} ${lm.name}`, lm.x + (lm.wx || 0), lm.y - 116 + (lm.wy || 0), lm.colour);
+    const lx = lm.x + (lm.wx || 0), ly = lm.y - 116 + (lm.wy || 0);
+    if (lx < cam.x - 130 || lx > cam.x + VIEW.w + 130
+      || ly < cam.y + 10 || ly > cam.y + VIEW.h - 12) continue;
+    labelPlate(ctx, `${lm.icon} ${lm.name}`, lx, ly, lm.colour, cam);
   }
   ctx.restore();
   if (state.dusk) {

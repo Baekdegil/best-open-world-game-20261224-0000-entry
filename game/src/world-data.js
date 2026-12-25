@@ -1,6 +1,7 @@
 // TIDELIGHT VALE — world data: one crossable valley, six named landmarks,
-// five districts, three chained tasks, two vehicles (scooter + sailboat),
-// five district waystone beacons and twelve tide shells. Everything the
+// five districts, three chained tasks, three vehicles (scooter, sailboat
+// and thermal glider), five district waystone beacons and twelve tide
+// shells. Everything the
 // atlas map draws comes from these tables, so the map matches the world.
 export const WORLD = { w: 2400, h: 1400 };
 export const VIEW = { w: 1280, h: 480 };
@@ -47,7 +48,8 @@ export const TASKS = [
 export const NPCS = [
   { name: 'Mara',   home: 'market',  colour: '#e4572e', line: 'Fresh plums! And a parcel that needs legs.' },
   { name: 'Bram',   home: 'farm',    colour: '#8bc34a', line: 'Wind\u2019s turning. So is my mill, mostly.' },
-  { name: 'Old Fen', home: 'harbour', colour: '#f2b04e', line: 'Tide shells wash up where the gulls argue.' },
+  // Old Fen keeps to the jetty west of the harbour, clear of the HUD.
+  { name: 'Old Fen', home: 'harbour', dx: -160, dy: 65, colour: '#f2b04e', line: 'Tide shells wash up where the gulls argue.' },
   { name: 'Suki',   home: 'shrine',  colour: '#5e8c61', line: 'The pines keep every secret you whisper.' },
   { name: 'Pip',    home: 'bridge',  colour: '#7fb5b5', line: 'I counted the bridge stones. Twice. 214!' },
   { name: 'Wren',   home: 'lighthouse', colour: '#ffd166', line: 'Keeper\u2019s knees, keeper\u2019s stairs. Worth it.' },
@@ -126,3 +128,6 @@ export function shoreY(x) {
 }
 export const isSea = (x, y) => y > shoreY(x) + 20 && x > 40 && x < WORLD.w - 40 && y < WORLD.h - 34;
 export const BOAT_START = { x: 335, y: 1252, angle: 0.1 };
+// The thermal glider waits on the Pine Shrine hill: E launches, it flies
+// over river, sea and rooftops, and E lands it on clear ground only.
+export const GLIDER_START = { x: 822, y: 428, angle: 0.35 };
