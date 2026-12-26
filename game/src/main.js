@@ -1,8 +1,8 @@
 // TIDELIGHT VALE — open-world courier adventure. Cross one illustrated
 // valley on foot, by scooter, sailboat or thermal glider: deliver a
-// parcel, rescue a
-// cat, light five district waystones and the lighthouse. Keyboard +
-// mouse, static files, no network.
+// parcel, rescue Miso the cat (she then travels with you and sniffs
+// out tide shells), light five district waystones and the lighthouse.
+// Keyboard + mouse, static files, no network.
 import { WORLD, VIEW, LANDMARKS, DISTRICTS, WAYSTONES, BOAT_START, GLIDER_START, isSea, shoreY,
   landmarkById, TASKS, NPCS, SHELLS, HOUSES, RIVER } from './world-data.js';
 import { drawWorld, clampLabelX } from './render-world.js';
@@ -25,6 +25,10 @@ const state = {
   litWaystones: [],
   taskIndex: 0, taskStage: 'go-from', tasksDone: 0,
   coins: 0, shellsFound: 0, carryingCat: false, catHere: false,
+  // After the rescue Miso stays as companion: she trails the courier
+  // (pouch on the glider, deck on the boat, scampering beside the
+  // scooter) and her nose points at the nearest tide shell.
+  companion: false, cat: { x: 1620, y: 1070, facing: 1, moving: false },
   beaconLit: false, dusk: false, raining: false, won: false,
   showMap: false, showHelp: false, paused: false,
   dialogue: '', dialogueUntil: 0, prompt: '',
@@ -49,6 +53,45 @@ function say(text, seconds = 4.5) {
   state.dialogueUntil = state.time + seconds;
 }
 function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
+
+// Miso's nose: nearest uncollected tide shell, its compass direction
+// from the courier and distance in metres (2 world units = 1 m, the
+// same scale the quest-log route distance uses).
+const COMPASS = ['E', 'SE', 'S', 'SW', 'W', 'NW', 'N', 'NE'];
+export function nearestShellInfo(from = state.player) {
+  let best = null, bestD = Infinity;
+  for (const shell of SHELLS) {
+    if (shell.taken) continue;
+    const d = dist(from, shell);
+    if (d < bestD) { bestD = d; best = shell; }
+  }
+  if (!best) return null;
+  const angle = Math.atan2(best.y - from.y, best.x - from.x);
+  const dir = COMPASS[Math.round(angle / (Math.PI / 4)) & 7];
+  return { shell: best, metres: Math.round(bestD / 2), dir };
+}
+state.nearestShellInfo = nearestShellInfo;
+
+// Companion follow: Miso keeps station beside/behind the courier at a
+// trot, faster when the courier rides or sails, and scampers to catch
+// up (never lags off-screen) after a long glide or ride.
+function updateCompanion(dt) {
+  if (!state.companion) { state.cat.moving = false; return; }
+  const p = state.player;
+  const back = state.riding ? 86 : 62, side = state.riding ? 44 : 34;
+  const tx = p.x - Math.cos(p.angle) * back - Math.sin(p.angle) * side * p.facing;
+  const ty = p.y - Math.sin(p.angle) * back + Math.cos(p.angle) * side * p.facing
+    + (state.riding ? 30 : 18);
+  const d = Math.hypot(tx - state.cat.x, ty - state.cat.y);
+  state.cat.moving = d > 10;
+  if (d > 380) { state.cat.x = tx; state.cat.y = ty; return; }
+  if (d <= 6 || dt <= 0) return;
+  const speed = state.gliding || state.sailing ? 560 : state.riding ? 520 : 330;
+  const step = Math.min(d, speed * dt * (d > 150 ? 1.6 : 1));
+  state.cat.facing = tx >= state.cat.x ? 1 : -1;
+  state.cat.x += ((tx - state.cat.x) / d) * step;
+  state.cat.y += ((ty - state.cat.y) / d) * step;
+}
 
 // Collision by travel mode: feet wade shallows, the scooter cannot, and
 // the sailboat floats only on the sea — never on land.
@@ -205,7 +248,12 @@ function interact() {
       say('Bram: "No Miso yet? She\u2019s at the Pine Shrine, north-west!"', 5);
       return;
     }
-    if (task.id === 'rescue') state.carryingCat = false;
+    if (task.id === 'rescue') {
+      // Miso is home — and chooses the courier: companion from here on.
+      state.carryingCat = false;
+      state.companion = true;
+      state.cat.x = p.x - 62; state.cat.y = p.y + 34;
+    }
     completeTask();
     return;
   }
@@ -289,6 +337,7 @@ function update(dt) {
       say(`🐚 Tide shell ${state.shellsFound}/12! (+5 coins)`, 3);
     }
   }
+  updateCompanion(dt);
   // Prompt.
   state.prompt = '';
   if (!state.won) {
@@ -305,9 +354,16 @@ function update(dt) {
 }
 
 function camera() {
+  // Trailing camera: at vehicle speed the camera lags behind the
+  // heading, so the courier flies/rides in the leading half of the
+  // frame with the ground already crossed — and the shadow — visible
+  // behind, clear of the top-left HUD.
+  const trail = state.gliding ? 112 : (state.riding || state.sailing) ? 52 : 0;
+  const lx = Math.cos(state.player.angle) * trail;
+  const ly = Math.sin(state.player.angle) * trail * 0.4;
   return {
-    x: Math.max(0, Math.min(WORLD.w - VIEW.w, state.player.x - VIEW.w / 2)),
-    y: Math.max(0, Math.min(WORLD.h - VIEW.h, state.player.y - VIEW.h / 2)),
+    x: Math.max(0, Math.min(WORLD.w - VIEW.w, state.player.x - VIEW.w / 2 - lx)),
+    y: Math.max(0, Math.min(WORLD.h - VIEW.h, state.player.y - VIEW.h / 2 - ly)),
   };
 }
 
@@ -349,15 +405,18 @@ function poseShot(name) {
       say('Old Fen: "Sail the coast, courier — Mara has a parcel!"', 99);
     },
     bridge() {
-      // Gliding over the Stone Bridge at dusk in the rain, task 3 route
-      // on the minimap and quest log; Pip, who counts its stones, below.
+      // Gliding high over the Stone Bridge at dusk in the rain, Miso in
+      // the harness pouch, task 3 route on the minimap and quest log;
+      // Pip, who counts its stones, on the deck far below.
       state.taskIndex = 2; state.taskStage = 'go-to'; state.tasksDone = 2;
       state.coins = 115; state.shellsFound = 7;
       SHELLS.slice(0, 7).forEach((sh) => { sh.taken = true; });
       state.litWaystones = ['sandy-coast', 'market-town', 'golden-fields'];
+      state.companion = true;
       state.gliding = true; state.speed = 46;
-      state.player.x = 1250; state.player.y = 742; state.player.angle = 0.1; state.player.facing = 1;
-      state.glider = { x: 1250, y: 742, angle: 0.1 };
+      state.player.x = 1246; state.player.y = 716; state.player.angle = 0.06; state.player.facing = 1;
+      state.glider = { x: 1246, y: 716, angle: 0.06 };
+      state.cat.x = 1306; state.cat.y = 730;
       state.scooter = { x: 1090, y: 905, angle: -0.25 };
       state.dusk = true; state.raining = true;
       say('Pip: "214 stones — and you are flying over them!"', 99);
@@ -367,8 +426,12 @@ function poseShot(name) {
       SHELLS.slice(0, 9).forEach((sh) => { sh.taken = true; });
       state.litWaystones = WAYSTONES.map((ws) => ws.id);
       state.beaconLit = true; state.dusk = true; state.won = true; state.winTime = '14:26';
+      state.companion = true;
       state.riding = true; state.speed = 0;
-      state.player.x = 1880; state.player.y = 270; state.player.angle = -0.35; state.player.facing = 1;
+      // Scooter flat on the hill road, Miso beside it on the ground,
+      // the whole lighthouse clear of the minimap, beam sweeping left.
+      state.player.x = 1862; state.player.y = 330; state.player.angle = 0.04; state.player.facing = 1;
+      state.cat.x = 1772; state.cat.y = 372;
       state.dialogue = '';
       state.showMap = false;
     },
@@ -376,7 +439,7 @@ function poseShot(name) {
   if (poses[name]) poses[name]();
   // Per-shot clock: NPC loops, rain and the lighthouse beam land clear
   // of the HUD in each frame.
-  const shotTime = { win: 51.2, bridge: 26.0 }[name] ?? 12.5;
+  const shotTime = { win: 51.0, bridge: 26.0 }[name] ?? 12.5;
   state.time = shotTime;
   update(0);
   state.time = shotTime;
@@ -412,6 +475,23 @@ function runTests() {
   check('cat rescued', state.carryingCat === true);
   state.player.x = 1620; state.player.y = 1020; interact();
   check('cat home, task 3 opens', state.tasksDone === 2 && state.task.id === 'beacon');
+  check('Miso stays as companion after the rescue', state.companion === true && state.carryingCat === false);
+  // Companion follow + shell sniff (real logic, quest log reads this).
+  state.player.x = 1620; state.player.y = 1020; state.player.angle = 0; state.player.facing = 1;
+  state.cat.x = 1200; state.cat.y = 1020;
+  for (let i = 0; i < 40; i++) updateCompanion(0.05);
+  check('companion trails to beside the courier', Math.hypot(state.cat.x - state.player.x, state.cat.y - state.player.y) < 130
+    && state.cat.x < state.player.x);
+  state.cat.x = 300; state.cat.y = 300;
+  updateCompanion(0.016);
+  check('companion scampers back after a long glide', Math.hypot(state.cat.x - state.player.x, state.cat.y - state.player.y) < 160);
+  const sniff = nearestShellInfo({ x: 1620, y: 1020 });
+  check('Miso sniffs the nearest shell with direction and distance',
+    sniff !== null && sniff.shell.x === 1760 && sniff.shell.y === 1150
+    && sniff.dir === 'SE' && sniff.metres === Math.round(Math.hypot(140, 130) / 2));
+  SHELLS.forEach((sh) => { sh.taken = true; });
+  check('sniff reports none left when every shell is found', nearestShellInfo() === null);
+  SHELLS.forEach((sh) => { sh.taken = false; });
   state.taskStage = 'go-to';
   state.player.x = 2050; state.player.y = 300; interact();
   check('beacon lit and won', state.won === true && state.beaconLit === true);
@@ -465,8 +545,9 @@ function runTests() {
   interact();
   check('glider lands and parks', state.gliding === false
     && state.glider.x === state.player.x && state.glider.y === state.player.y);
-  check('labels clamp inside the frame', clampLabelX(20, 200, 610) === 718
-    && clampLabelX(5000, 200, 610) === 610 + 1280 - 108);
+  check('labels clamp inside the frame with margin', clampLabelX(20, 200, 610) === 728
+    && clampLabelX(5000, 200, 610) === 610 + 1280 - 118
+    && clampLabelX(690, 200, 606) - 100 - 606 === 18);
   const failed = results.filter((r) => r.startsWith('FAIL'));
   const summary = failed.length ? `TEST FAIL ${failed.length}/${results.length}` : `TEST PASS ${results.length}/${results.length}`;
   document.title = summary;

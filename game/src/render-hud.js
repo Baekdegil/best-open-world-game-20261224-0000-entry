@@ -7,25 +7,183 @@ import { roundedPanel } from './render-world.js';
 
 const SCOPE = '6 landmarks · 3 tasks · 3 vehicles · 5 waystones · 12 shells';
 
+// Illustrated atlas texture (big map only): pine clusters in the
+// Pinewood, crop stripes in the Golden Fields, rocks on Lighthouse
+// Hill, meadow flowers and coast waves — drawn from fixed formulas,
+// no Math.random, so the atlas matches the world every frame.
+function atlasTexture(ctx, sx, sy) {
+  for (let i = 0; i < 84; i++) {
+    const fx = 60 + ((i * 173 + 41) % 980), fy = 55 + ((i * 211 + 97) % 470);
+    const inWood = (((fx - 520) / 560) ** 2 + ((fy - 300) / 300) ** 2) < 0.94;
+    if (!inWood || Math.hypot(fx - 900, fy - 330) < 185) continue;
+    const px = sx(fx), py = sy(fy), s = 6 + (i % 4) * 1.8;
+    ctx.fillStyle = ['#2e5d3a', '#35704a', '#3f8557'][i % 3];
+    ctx.beginPath();
+    ctx.moveTo(px - s, py + s); ctx.lineTo(px, py - s * 1.7); ctx.lineTo(px + s, py + s);
+    ctx.closePath(); ctx.fill();
+  }
+  ctx.strokeStyle = 'rgba(154,116,20,0.5)'; ctx.lineWidth = 3.5; ctx.lineCap = 'round';
+  for (let r = 0; r < 8; r++) {
+    ctx.beginPath();
+    ctx.moveTo(sx(1500 + r * 26), sy(806 + r * 52));
+    ctx.lineTo(sx(2290), sy(736 + r * 52));
+    ctx.stroke();
+  }
+  for (let i = 0; i < 30; i++) {
+    const fx = 1740 + ((i * 149 + 31) % 610), fy = 70 + ((i * 197 + 53) % 540);
+    if (Math.hypot(fx - 2050, fy - 300) < 175) continue;
+    const px = sx(fx), py = sy(fy), s = 5 + (i % 3) * 2.4;
+    ctx.fillStyle = i % 2 ? '#8d968a' : '#77816f';
+    ctx.beginPath();
+    ctx.moveTo(px - s, py + s * 0.7); ctx.lineTo(px - s * 0.3, py - s);
+    ctx.lineTo(px + s * 0.7, py - s * 0.6); ctx.lineTo(px + s, py + s * 0.7);
+    ctx.closePath(); ctx.fill();
+  }
+  for (let i = 0; i < 46; i++) {
+    const fx = 90 + ((i * 263 + 71) % 2200), fy = 90 + ((i * 181 + 37) % 1050);
+    if (Math.abs(fx - RIVER.x) < 130 || fy > shoreY(fx) - 40) continue;
+    ctx.fillStyle = ['rgba(255,209,102,0.85)', 'rgba(246,165,192,0.85)', 'rgba(255,255,255,0.8)'][i % 3];
+    ctx.beginPath(); ctx.arc(sx(fx), sy(fy), 2.6, 0, 7); ctx.fill();
+  }
+  ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 2.6;
+  for (let i = 0; i < 14; i++) {
+    const fx = 90 + i * 165, fy = shoreY(fx) + 58 + (i % 3) * 34;
+    if (fy > WORLD.h - 26) continue;
+    ctx.beginPath();
+    ctx.moveTo(sx(fx), sy(fy));
+    ctx.quadraticCurveTo(sx(fx + 62), sy(fy) - 5, sx(fx + 124), sy(fy));
+    ctx.stroke();
+  }
+}
+
+// One illustrated icon per landmark on the atlas: harbour boats, market
+// stalls, the stone bridge, windmill, shrine torii, striped lighthouse.
+function atlasLandmarkIcon(ctx, id, cx, cy) {
+  ctx.save(); ctx.translate(cx, cy);
+  ctx.fillStyle = 'rgba(74,50,32,0.25)';
+  ctx.beginPath(); ctx.ellipse(2, 25, 30, 6, 0, 0, 7); ctx.fill();
+  if (id === 'harbour') {
+    ctx.fillStyle = '#8a5a33'; ctx.fillRect(-34, 8, 68, 6);
+    for (const [bx, by, s, hull] of [[-20, 20, 1, '#588b8b'], [22, 24, 0.72, '#c8553d']]) {
+      ctx.fillStyle = hull;
+      ctx.beginPath();
+      ctx.moveTo(bx - 17 * s, by); ctx.lineTo(bx + 17 * s, by);
+      ctx.lineTo(bx + 11 * s, by + 9 * s); ctx.lineTo(bx - 11 * s, by + 9 * s);
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#6b4a2f'; ctx.lineWidth = 2.4;
+      ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx, by - 27 * s); ctx.stroke();
+      ctx.fillStyle = '#fff7e6';
+      ctx.beginPath();
+      ctx.moveTo(bx, by - 27 * s); ctx.lineTo(bx + 15 * s, by - 3 * s); ctx.lineTo(bx, by - 3 * s);
+      ctx.closePath(); ctx.fill();
+    }
+  } else if (id === 'market') {
+    [[-27, '#e4572e'], [0, '#f2b04e'], [27, '#588b8b']].forEach(([ox, colour]) => {
+      ctx.fillStyle = '#8a5a33'; ctx.fillRect(ox - 13, 6, 26, 15);
+      for (let i = 0; i < 4; i++) {
+        ctx.fillStyle = i % 2 ? '#fff7e6' : colour;
+        ctx.beginPath();
+        ctx.moveTo(ox - 15 + i * 7.5, 7); ctx.lineTo(ox - 11 + i * 7.5, -9);
+        ctx.lineTo(ox - 3.5 + i * 7.5, -9); ctx.lineTo(ox - 7.5 + i * 7.5, 7);
+        ctx.closePath(); ctx.fill();
+      }
+      ctx.fillStyle = '#c8553d';
+      ctx.beginPath(); ctx.arc(ox - 5, 13, 3.4, 0, 7); ctx.fill();
+      ctx.fillStyle = '#8bc34a';
+      ctx.beginPath(); ctx.arc(ox + 5, 13, 3.4, 0, 7); ctx.fill();
+    });
+  } else if (id === 'bridge') {
+    ctx.fillStyle = '#9a8f7d';
+    ctx.beginPath(); ctx.roundRect(-36, -8, 72, 15, 5); ctx.fill();
+    ctx.fillStyle = '#b8ab93'; ctx.fillRect(-36, -8, 72, 6);
+    ctx.strokeStyle = '#7c7160'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(0, 22, 19, Math.PI, 0); ctx.stroke();
+    ctx.fillStyle = '#8d8578';
+    ctx.fillRect(-34, 6, 11, 19); ctx.fillRect(23, 6, 11, 19);
+    ctx.fillStyle = '#ffd166';
+    for (const dx of [-28, 0, 28]) { ctx.beginPath(); ctx.arc(dx, -13, 3.6, 0, 7); ctx.fill(); }
+  } else if (id === 'farm') {
+    ctx.fillStyle = '#fdf3dd';
+    ctx.beginPath();
+    ctx.moveTo(-13, 24); ctx.lineTo(-8, -14); ctx.lineTo(8, -14); ctx.lineTo(13, 24);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#c8553d';
+    ctx.beginPath(); ctx.moveTo(-11, -13); ctx.lineTo(0, -27); ctx.lineTo(11, -13); ctx.closePath(); ctx.fill();
+    ctx.save(); ctx.translate(0, -16); ctx.rotate(0.6);
+    for (let i = 0; i < 4; i++) {
+      ctx.rotate(Math.PI / 2);
+      ctx.fillStyle = '#fff7e6'; ctx.fillRect(3, -4.5, 27, 9);
+      ctx.strokeStyle = '#8a5a33'; ctx.lineWidth = 1.8; ctx.strokeRect(3, -4.5, 27, 9);
+    }
+    ctx.restore();
+    ctx.fillStyle = '#6b4a2f'; ctx.fillRect(-4.5, 9, 9, 15);
+  } else if (id === 'shrine') {
+    for (const ox of [-34, 34]) {
+      ctx.fillStyle = '#2e5d3a';
+      ctx.beginPath();
+      ctx.moveTo(ox - 11, 22); ctx.lineTo(ox, -20); ctx.lineTo(ox + 11, 22);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#35704a';
+      ctx.beginPath();
+      ctx.moveTo(ox - 8, 6); ctx.lineTo(ox, -26); ctx.lineTo(ox + 8, 6);
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.fillStyle = '#c0392b';
+    ctx.fillRect(-26, -22, 52, 7); ctx.fillRect(-19, -9, 38, 5);
+    ctx.fillRect(-19, -22, 7, 46); ctx.fillRect(12, -22, 7, 46);
+    ctx.fillStyle = '#ffd166';
+    ctx.fillRect(-30, 8, 7, 9); ctx.fillRect(23, 8, 7, 9);
+  } else if (id === 'lighthouse') {
+    ctx.fillStyle = 'rgba(255,233,138,0.55)';
+    ctx.beginPath();
+    ctx.moveTo(-4, -30); ctx.lineTo(-58, -42); ctx.lineTo(-58, -14);
+    ctx.closePath(); ctx.fill();
+    for (let i = 0; i < 4; i++) {
+      ctx.fillStyle = i % 2 ? '#fff7e6' : '#c0392b';
+      const wTop = 8 - i * 0.7, wBot = 10 - i * 0.7, yTop = -22 + i * 12;
+      ctx.beginPath();
+      ctx.moveTo(-wBot, yTop + 12); ctx.lineTo(-wTop, yTop);
+      ctx.lineTo(wTop, yTop); ctx.lineTo(wBot, yTop + 12);
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.fillStyle = '#2b3a42'; ctx.fillRect(-8, -34, 16, 12);
+    ctx.fillStyle = '#ffe98a'; ctx.fillRect(-5, -32, 10, 8);
+    ctx.fillStyle = '#c0392b';
+    ctx.beginPath(); ctx.moveTo(-10, -34); ctx.lineTo(0, -45); ctx.lineTo(10, -34); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#77816f';
+    ctx.beginPath();
+    ctx.moveTo(-24, 26); ctx.lineTo(-12, 14); ctx.lineTo(2, 22); ctx.lineTo(16, 13); ctx.lineTo(26, 26);
+    ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
+}
+
 function drawMapShape(ctx, x, y, w, h, state, big) {
   const sx = (wx) => x + (wx / WORLD.w) * w;
   const sy = (wy) => y + (wy / WORLD.h) * h;
   roundedPanel(ctx, x - 6, y - 6, w + 12, h + 12, 14, big ? '#8a5a33' : 'rgba(13,30,42,0.88)');
   ctx.save();
   ctx.beginPath(); ctx.roundRect(x, y, w, h, 9); ctx.clip();
-  // Parchment land with biome tints: pinewood NW, golden fields E,
-  // rocky hill NE, sandy coast S.
-  ctx.fillStyle = big ? '#e9d9a8' : '#79ad5c'; ctx.fillRect(x, y, w, h);
+  // Illustrated land with saturated biome tints: pinewood NW, golden
+  // fields E, rocky hill NE, market town centre, sandy coast S. The
+  // parchment is the frame; the valley itself is green and gold.
+  if (big) {
+    const land = ctx.createLinearGradient(x, y, x, y + h);
+    land.addColorStop(0, '#cfe0a0'); land.addColorStop(0.55, '#e3dda6');
+    land.addColorStop(1, '#ecdfae');
+    ctx.fillStyle = land;
+  } else ctx.fillStyle = '#79ad5c';
+  ctx.fillRect(x, y, w, h);
   const biome = (cx, cy, rx, ry, colour) => {
     ctx.fillStyle = colour;
     ctx.beginPath(); ctx.ellipse(sx(cx), sy(cy), (rx / WORLD.w) * w, (ry / WORLD.h) * h, 0, 0, 7); ctx.fill();
   };
-  biome(520, 300, 560, 300, big ? '#b7c48d' : '#5d8f52');
-  biome(2080, 330, 400, 300, big ? '#c9c2ab' : '#98a08d');
-  biome(1850, 950, 480, 330, big ? '#ecd27e' : '#d9b45b');
-  biome(760, 885, 265, 165, big ? '#e3c493' : '#d8c49a');
+  biome(520, 300, 560, 300, big ? '#93bd7d' : '#5d8f52');
+  biome(2080, 330, 400, 300, big ? '#c4c9b4' : '#98a08d');
+  biome(1850, 950, 480, 330, big ? '#f2d06e' : '#d9b45b');
+  biome(760, 885, 265, 165, big ? '#eac48d' : '#d8c49a');
   // Sea + sandy shore.
-  ctx.fillStyle = big ? '#7fb8c9' : '#2e86a8';
+  ctx.fillStyle = big ? '#5fa8c4' : '#2e86a8';
   ctx.beginPath(); ctx.moveTo(x, sy(shoreY(0)));
   for (let wx = 0; wx <= WORLD.w; wx += 80) ctx.lineTo(sx(wx), sy(shoreY(wx)));
   ctx.lineTo(x + w, y + h); ctx.lineTo(x, y + h); ctx.closePath(); ctx.fill();
@@ -33,11 +191,24 @@ function drawMapShape(ctx, x, y, w, h, state, big) {
   ctx.beginPath(); ctx.moveTo(x, sy(shoreY(0) - 8));
   for (let wx = 0; wx <= WORLD.w; wx += 80) ctx.lineTo(sx(wx), sy(shoreY(wx) - 8));
   ctx.stroke();
+  if (big) atlasTexture(ctx, sx, sy);
   // River + bridge.
-  ctx.strokeStyle = big ? '#5b9db8' : '#4fb3cf'; ctx.lineWidth = Math.max(5, w * 0.032); ctx.lineCap = 'round';
+  if (big) {
+    ctx.strokeStyle = '#a8d3de'; ctx.lineWidth = w * 0.042; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(sx(RIVER.x), y); ctx.lineTo(sx(RIVER.x), y + h); ctx.stroke();
+  }
+  ctx.strokeStyle = big ? '#4b97b5' : '#4fb3cf'; ctx.lineWidth = Math.max(5, w * 0.032); ctx.lineCap = 'round';
   ctx.beginPath(); ctx.moveTo(sx(RIVER.x), y); ctx.lineTo(sx(RIVER.x), y + h); ctx.stroke();
+  if (big) {
+    ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 2.4;
+    for (let i = 0; i < 7; i++) {
+      const ry = y + 26 + i * 44;
+      ctx.beginPath(); ctx.moveTo(sx(RIVER.x) - 9, ry);
+      ctx.quadraticCurveTo(sx(RIVER.x), ry - 5, sx(RIVER.x) + 9, ry); ctx.stroke();
+    }
+  }
   // Roads.
-  ctx.strokeStyle = big ? '#b98d4f' : '#e3c98f'; ctx.lineWidth = Math.max(2.5, w * 0.010);
+  ctx.strokeStyle = big ? '#a9743a' : '#e3c98f'; ctx.lineWidth = Math.max(2.5, w * (big ? 0.013 : 0.010));
   for (const road of ROADS) {
     ctx.beginPath(); ctx.moveTo(sx(road[0][0]), sy(road[0][1]));
     for (const [rx, ry] of road.slice(1)) ctx.lineTo(sx(rx), sy(ry));
@@ -48,8 +219,8 @@ function drawMapShape(ctx, x, y, w, h, state, big) {
     ctx.textAlign = 'center';
     for (const d of DISTRICTS) {
       ctx.font = 'italic bold 16.5px Georgia, serif';
-      ctx.fillStyle = 'rgba(255,247,230,0.65)';
-      ctx.fillText(d.name, sx(d.x) + 1, sy(d.y) + 1);
+      ctx.strokeStyle = 'rgba(255,247,230,0.9)'; ctx.lineWidth = 4;
+      ctx.strokeText(d.name, sx(d.x), sy(d.y));
       ctx.fillStyle = d.colour;
       ctx.fillText(d.name, sx(d.x), sy(d.y));
     }
@@ -86,22 +257,65 @@ function drawMapShape(ctx, x, y, w, h, state, big) {
     ctx.fill();
     ctx.strokeStyle = lit ? '#b98a1f' : '#5c665f'; ctx.lineWidth = 2; ctx.stroke();
   }
-  // Vehicles at their real positions.
+  // Vehicle route trails on the atlas: the sailboat's coast run and
+  // the glider's air lane from the shrine over the bridge.
+  if (big) {
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 3.2;
+    ctx.setLineDash([2, 8]);
+    ctx.beginPath();
+    ctx.moveTo(sx(360), sy(1268));
+    ctx.quadraticCurveTo(sx(1250), sy(1352), sx(2220), sy(1306));
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(125,91,166,0.85)';
+    ctx.beginPath();
+    ctx.moveTo(sx(852), sy(408));
+    ctx.quadraticCurveTo(sx(1120), sy(300), sx(1420), sy(620));
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  // Illustrated landmark icons on the atlas (discs on the minimap).
+  if (big) {
+    for (const lm of LANDMARKS) atlasLandmarkIcon(ctx, lm.id, sx(lm.x), sy(lm.y));
+    // Numbered route stops for the three tasks: 1 the parcel at Market
+    // Square, 2 Miso at the Pine Shrine, 3 the beacon at the lighthouse.
+    const stops = [['1', 'market', 46, 28], ['2', 'shrine', 50, 26], ['3', 'lighthouse', 44, 28]];
+    for (const [num, id, ox, oy] of stops) {
+      const lm = LANDMARKS.find((l) => l.id === id);
+      const bx = sx(lm.x) + ox, by = sy(lm.y) + oy;
+      ctx.fillStyle = '#c0392b';
+      ctx.beginPath(); ctx.arc(bx, by, 13.5, 0, 7); ctx.fill();
+      ctx.strokeStyle = '#fff7e6'; ctx.lineWidth = 3; ctx.stroke();
+      ctx.fillStyle = '#fff7e6';
+      ctx.font = '900 16px system-ui, sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(num, bx, by + 5.5);
+    }
+  }
+  // Vehicles at their real positions, on their routes.
   ctx.textAlign = 'center';
-  ctx.font = `${big ? 24 : 16}px system-ui, sans-serif`;
-  const boatPos = state.sailing ? state.player : state.boat;
-  ctx.fillText('⛵', sx(boatPos.x), sy(boatPos.y) + (big ? 8 : 6));
-  const scooterPos = state.riding ? state.player : state.scooter;
-  ctx.fillText('🛵', sx(scooterPos.x), sy(scooterPos.y) + (big ? 8 : 6));
-  const gliderPos = state.gliding ? state.player : state.glider;
-  ctx.fillText('🪂', sx(gliderPos.x), sy(gliderPos.y) + (big ? 8 : 6));
-  // Landmarks: icon discs everywhere, full names on the atlas.
+  const vehicleMark = (emoji, pos, ox = 0, oy = 0) => {
+    const mx = sx(pos.x) + (big ? ox : 0), my = sy(pos.y) + (big ? oy : 0);
+    if (big) {
+      ctx.fillStyle = 'rgba(255,247,230,0.92)';
+      ctx.beginPath(); ctx.arc(mx, my, 14, 0, 7); ctx.fill();
+      ctx.strokeStyle = '#8a5a33'; ctx.lineWidth = 2; ctx.stroke();
+    }
+    ctx.font = `${big ? 24 : 16}px system-ui, sans-serif`;
+    ctx.fillText(emoji, mx, my + (big ? 8 : 6));
+  };
+  // Marks sit beside their landmark icon, never on top of it.
+  vehicleMark('⛵', state.sailing ? state.player : state.boat, 20, 8);
+  vehicleMark('🛵', state.riding ? state.player : state.scooter, -16, 10);
+  vehicleMark('🪂', state.gliding ? state.player : state.glider, -18, 14);
+  // Landmarks: icon discs on the minimap, full names on the atlas.
   for (const lm of LANDMARKS) {
-    ctx.fillStyle = lm.colour;
-    ctx.beginPath(); ctx.arc(sx(lm.x), sy(lm.y), big ? 11 : 8, 0, 7); ctx.fill();
-    ctx.strokeStyle = big ? '#5a3d24' : '#10222e'; ctx.lineWidth = 2; ctx.stroke();
-    ctx.font = `${big ? 17 : 12}px system-ui, sans-serif`;
-    ctx.fillText(lm.icon, sx(lm.x), sy(lm.y) + (big ? 6 : 4.5));
+    if (!big) {
+      ctx.fillStyle = lm.colour;
+      ctx.beginPath(); ctx.arc(sx(lm.x), sy(lm.y), 8, 0, 7); ctx.fill();
+      ctx.strokeStyle = '#10222e'; ctx.lineWidth = 2; ctx.stroke();
+      ctx.font = '12px system-ui, sans-serif';
+      ctx.fillText(lm.icon, sx(lm.x), sy(lm.y) + 4.5);
+    }
     if (big) {
       ctx.font = 'bold 18.5px system-ui, sans-serif';
       const tw = ctx.measureText(lm.name).width + 18;
@@ -126,6 +340,10 @@ function drawMapShape(ctx, x, y, w, h, state, big) {
   ctx.beginPath(); ctx.moveTo(big ? 16 : 11, 0); ctx.lineTo(-9, -8); ctx.lineTo(-9, 8); ctx.closePath(); ctx.fill();
   ctx.strokeStyle = '#10222e'; ctx.lineWidth = 2; ctx.stroke();
   ctx.restore();
+  if (state.companion) {
+    ctx.font = `${big ? 22 : 15}px system-ui, sans-serif`;
+    ctx.fillText('🐱', sx(state.cat.x), sy(state.cat.y) + (big ? 8 : 5));
+  }
   ctx.restore();
   ctx.strokeStyle = big ? '#5a3d24' : 'rgba(255,247,230,0.5)'; ctx.lineWidth = big ? 3 : 2;
   ctx.beginPath(); ctx.roundRect(x, y, w, h, 9); ctx.stroke();
@@ -148,9 +366,9 @@ export function drawHud(ctx, state) {
   const task = state.task;
   if (!state.won) {
     // Title + counted scope + task banner, top-left.
-    roundedPanel(ctx, 16, 14, 588, 114, 16, 'rgba(13,30,42,0.88)');
+    roundedPanel(ctx, 16, 14, 556, 114, 16, 'rgba(13,30,42,0.88)');
     ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 2.5;
-    ctx.beginPath(); ctx.roundRect(16, 14, 588, 114, 16); ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(16, 14, 556, 114, 16); ctx.stroke();
     ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
     ctx.fillStyle = '#ffd166';
     ctx.font = '900 27px system-ui, sans-serif';
@@ -168,8 +386,8 @@ export function drawHud(ctx, state) {
     const pills = [
       `🪙 ${state.coins}`,
       `🐚 ${state.shellsFound}/12`,
-      `✓ ${state.tasksDone}/3 tasks`,
-      `◆ ${state.litWaystones.length}/5 waystones`,
+      `✓ ${state.tasksDone}/3`,
+      `◆ ${state.litWaystones.length}/5`,
       state.gliding ? `🪂 ${Math.round(state.speed)} km/h`
         : state.sailing ? `⛵ ${Math.round(state.speed)} kn`
         : state.riding ? `🛵 ${Math.round(state.speed)} km/h` : '🚶 on foot',
@@ -178,10 +396,10 @@ export function drawHud(ctx, state) {
     let px = 16;
     ctx.font = 'bold 15.5px system-ui, sans-serif';
     for (const pill of pills) {
-      const w = ctx.measureText(pill).width + 24;
+      const w = ctx.measureText(pill).width + 22;
       roundedPanel(ctx, px, 138, w, 32, 16, 'rgba(13,30,42,0.84)');
-      ctx.fillStyle = '#fff7e6'; ctx.fillText(pill, px + 12, 160);
-      px += w + 8;
+      ctx.fillStyle = '#fff7e6'; ctx.fillText(pill, px + 11, 160);
+      px += w + 7;
     }
     // Controls strip, bottom-left.
     roundedPanel(ctx, 16, 480 - 46, 700, 34, 17, 'rgba(13,30,42,0.78)');
@@ -194,9 +412,10 @@ export function drawHud(ctx, state) {
   ctx.font = 'bold 14px system-ui, sans-serif'; ctx.textAlign = 'center';
   ctx.fillStyle = '#fff7e6';
   ctx.fillText('MAP · M for atlas', 1280 - 168, 214);
-  // Quest log under the minimap: every task, its state, and the route.
+  // Quest log under the minimap: every task, its state, the route, and
+  // — once rescued — Miso the companion sniffing out the next shell.
   if (!state.won && !state.showMap) {
-    const qx = 1280 - 316, qy = 228, qw = 296, qh = 126;
+    const qx = 1280 - 316, qy = 228, qw = 296, qh = state.companion ? 150 : 126;
     roundedPanel(ctx, qx, qy, qw, qh, 14, 'rgba(13,30,42,0.88)');
     ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.roundRect(qx, qy, qw, qh, 14); ctx.stroke();
@@ -218,7 +437,16 @@ export function drawHud(ctx, state) {
       const d = Math.round(Math.hypot(state.player.x - state.objective.x,
         state.player.y - state.objective.y) / 2);
       ctx.fillStyle = '#f2c879'; ctx.font = 'bold 13.5px system-ui, sans-serif';
-      ctx.fillText(`➤ route to ${state.objective.name} · ${d} m`, qx + 16, qy + qh - 12);
+      ctx.fillText(`➤ route to ${state.objective.name} · ${d} m`,
+        qx + 16, qy + qh - (state.companion ? 36 : 12));
+    }
+    if (state.companion) {
+      const sniff = state.nearestShellInfo ? state.nearestShellInfo() : null;
+      ctx.fillStyle = '#ffd9a8'; ctx.font = 'bold 13.5px system-ui, sans-serif';
+      ctx.fillText(sniff
+        ? `🐱 Miso with you · shell ${sniff.dir} · ${sniff.metres} m`
+        : '🐱 Miso with you · every shell found!',
+      qx + 16, qy + qh - 12);
     }
   }
   // Interact prompt.
@@ -281,15 +509,16 @@ export function drawFullMap(ctx, state) {
   const rows = [
     ['route', 'Gold route to your objective'],
     ['★', 'Objective — finish it here'],
+    ['stops', 'Task stops 1 · 2 · 3'],
     ['◆', `Waystone beacon · ${state.litWaystones.length}/5 lit`],
     ['⛵', 'Sailboat — E at the jetty'],
     ['🛵', 'Scooter — E to ride / park'],
     ['🪂', 'Glider — E at Pine Shrine'],
-    ['➤', 'You, the courier'],
+    ['➤', state.companion ? 'You + Miso 🐱' : 'You, the courier'],
   ];
   ctx.font = 'bold 16.5px system-ui, sans-serif';
   rows.forEach(([mark, text], i) => {
-    const y = 152 + i * 28;
+    const y = 148 + i * 24.5;
     if (mark === 'route') {
       ctx.strokeStyle = '#e4572e'; ctx.lineWidth = 5; ctx.setLineDash([7, 5]);
       ctx.beginPath(); ctx.moveTo(lx + 20, y - 6); ctx.lineTo(lx + 52, y - 6); ctx.stroke();
@@ -297,6 +526,17 @@ export function drawFullMap(ctx, state) {
       ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 2.5; ctx.setLineDash([7, 5]);
       ctx.beginPath(); ctx.moveTo(lx + 20, y - 6); ctx.lineTo(lx + 52, y - 6); ctx.stroke();
       ctx.setLineDash([]);
+    } else if (mark === 'stops') {
+      ['1', '2', '3'].forEach((num, j) => {
+        const bx = lx + 15 + j * 19;
+        ctx.fillStyle = '#c0392b';
+        ctx.beginPath(); ctx.arc(bx, y - 6, 8.5, 0, 7); ctx.fill();
+        ctx.strokeStyle = '#fff7e6'; ctx.lineWidth = 2; ctx.stroke();
+        ctx.fillStyle = '#fff7e6';
+        ctx.font = '900 11px system-ui, sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText(num, bx, y - 2);
+      });
+      ctx.textAlign = 'left';
     } else {
       ctx.fillStyle = mark === '★' ? '#e4572e' : mark === '◆' ? '#b98a1f' : '#2b3a42';
       ctx.font = 'bold 21px system-ui, sans-serif'; ctx.textAlign = 'center';
@@ -309,7 +549,7 @@ export function drawFullMap(ctx, state) {
     lines.forEach((line, j) => ctx.fillText(line, lx + 64, y + j * 19));
   });
   // Current task under the legend.
-  const ty = 152 + rows.length * 28 + 14;
+  const ty = 148 + rows.length * 24.5 + 18;
   ctx.strokeStyle = '#b98d4f'; ctx.lineWidth = 2;
   ctx.beginPath(); ctx.moveTo(lx + 22, ty - 24); ctx.lineTo(lx + lw - 22, ty - 24); ctx.stroke();
   ctx.fillStyle = '#8a4b2a';
@@ -348,9 +588,10 @@ export function drawHelp(ctx) {
     '💬  E by a person — talk, take and finish tasks',
     '🗺  M — parchment atlas: districts, route, legend',
     '🌆  N — dusk      🌧  T — rain      P — pause',
+    '🐱  Rescue Miso and she travels with you, sniffing out shells',
     '★  3 tasks: parcel → lost cat → light the beacon.',
   ];
-  lines.forEach((line, i) => ctx.fillText(line, 356, 156 + i * 29));
+  lines.forEach((line, i) => ctx.fillText(line, 356, 152 + i * 27));
 }
 
 export function drawWin(ctx, state) {
@@ -367,7 +608,7 @@ export function drawWin(ctx, state) {
   ctx.fillText('BURNS!', 200, 228);
   ctx.fillStyle = '#fff7e6';
   ctx.font = 'bold 17px system-ui, sans-serif';
-  ctx.fillText('Parcel delivered · Miso home', 200, 260);
+  ctx.fillText('Parcel delivered · Miso with you 🐱', 200, 260);
   ctx.fillText('Beacon lit before the storm', 200, 284);
   ctx.font = 'bold 19px system-ui, sans-serif';
   ctx.fillText(`🪙 ${state.coins} coins   ⏱ ${state.winTime}`, 200, 316);

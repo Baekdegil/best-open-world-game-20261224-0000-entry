@@ -11,10 +11,11 @@ export function roundedPanel(ctx, x, y, w, h, r, fill) {
   ctx.fillStyle = fill;
   ctx.fill();
 }
-// Keep a world label plate fully inside the camera view: labels at the
-// frame edge slide inward instead of clipping off-screen.
+// Keep a world label plate fully inside the camera view, with a clear
+// margin from both edges: labels at the frame edge slide inward
+// instead of clipping or touching the border.
 export function clampLabelX(x, w, camX) {
-  return Math.max(camX + w / 2 + 8, Math.min(camX + VIEW.w - w / 2 - 8, x));
+  return Math.max(camX + w / 2 + 18, Math.min(camX + VIEW.w - w / 2 - 18, x));
 }
 export function labelPlate(ctx, text, x, y, colour, cam) {
   ctx.font = 'bold 17px system-ui, sans-serif';
@@ -150,6 +151,8 @@ function drawHouse(ctx, [x, y, w, h, roof]) {
 }
 
 function drawStall(ctx, [x, y, colour]) {
+  ctx.fillStyle = 'rgba(0,0,0,0.2)';
+  ctx.beginPath(); ctx.ellipse(x + 4, y + 38, 50, 10, 0, 0, 7); ctx.fill();
   ctx.fillStyle = '#8a5a33'; ctx.fillRect(x - 42, y, 84, 34);
   for (let i = 0; i < 6; i++) {
     ctx.fillStyle = i % 2 ? '#fff7e6' : colour;
@@ -204,9 +207,11 @@ function drawLandmarkArt(ctx, t, state) {
   ctx.beginPath(); ctx.ellipse(lx, ly + 130, 300, 120, 0, 0, 7); ctx.fill();
   ctx.fillStyle = '#8fbf6f';
   ctx.beginPath(); ctx.ellipse(lx, ly + 105, 230, 92, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = 'rgba(0,0,0,0.22)';
+  ctx.beginPath(); ctx.ellipse(lx + 8, ly + 92, 52, 13, 0, 0, 7); ctx.fill();
   for (let i = 0; i < 5; i++) {
     ctx.fillStyle = i % 2 ? '#fff7e6' : '#c0392b';
-    const wTop = 30 - i * 2, wBot = 34 - i * 2, yTop = ly - 128 + i * 42;
+    const wTop = 25 - i * 1.6, wBot = 29 - i * 1.6, yTop = ly - 128 + i * 42;
     ctx.beginPath();
     ctx.moveTo(lx - wBot, yTop + 42); ctx.lineTo(lx - wTop, yTop); ctx.lineTo(lx + wTop, yTop); ctx.lineTo(lx + wBot, yTop + 42);
     ctx.closePath(); ctx.fill();
@@ -215,28 +220,35 @@ function drawLandmarkArt(ctx, t, state) {
   ctx.fillStyle = state.beaconLit ? '#ffe98a' : '#9fb6bd';
   ctx.fillRect(lx - 18, ly - 152, 36, 20);
   ctx.fillStyle = '#c0392b';
-  ctx.beginPath(); ctx.moveTo(lx - 32, ly - 158); ctx.lineTo(lx, ly - 192); ctx.lineTo(lx + 32, ly - 158); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(lx - 27, ly - 158); ctx.lineTo(lx, ly - 192); ctx.lineTo(lx + 27, ly - 158); ctx.closePath(); ctx.fill();
   if (state.beaconLit || state.dusk) {
     const a = t * 0.3; // the beam sweeps the whole vale
-    const grad = ctx.createRadialGradient(lx, ly - 142, 8, lx, ly - 142, 640);
-    grad.addColorStop(0, 'rgba(255,233,138,0.95)');
-    grad.addColorStop(0.55, 'rgba(255,220,110,0.55)');
-    grad.addColorStop(1, 'rgba(255,233,138,0)');
+    const grad = ctx.createRadialGradient(lx, ly - 142, 8, lx, ly - 142, 780);
+    grad.addColorStop(0, 'rgba(255,238,160,0.98)');
+    grad.addColorStop(0.5, 'rgba(255,224,120,0.72)');
+    grad.addColorStop(1, 'rgba(255,233,138,0.06)');
     ctx.fillStyle = grad;
     ctx.beginPath(); ctx.moveTo(lx, ly - 142);
-    ctx.lineTo(lx + Math.cos(a - 0.17) * 640, ly - 142 + Math.sin(a - 0.17) * 640);
-    ctx.lineTo(lx + Math.cos(a + 0.17) * 640, ly - 142 + Math.sin(a + 0.17) * 640);
+    ctx.lineTo(lx + Math.cos(a - 0.19) * 780, ly - 142 + Math.sin(a - 0.19) * 780);
+    ctx.lineTo(lx + Math.cos(a + 0.19) * 780, ly - 142 + Math.sin(a + 0.19) * 780);
     ctx.closePath(); ctx.fill();
-    ctx.fillStyle = 'rgba(255,243,176,0.5)';
+    ctx.fillStyle = 'rgba(255,246,190,0.65)';
     ctx.beginPath(); ctx.moveTo(lx, ly - 142);
-    ctx.lineTo(lx + Math.cos(a - 0.07) * 640, ly - 142 + Math.sin(a - 0.07) * 640);
-    ctx.lineTo(lx + Math.cos(a + 0.07) * 640, ly - 142 + Math.sin(a + 0.07) * 640);
+    ctx.lineTo(lx + Math.cos(a - 0.08) * 780, ly - 142 + Math.sin(a - 0.08) * 780);
+    ctx.lineTo(lx + Math.cos(a + 0.08) * 780, ly - 142 + Math.sin(a + 0.08) * 780);
     ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(255,243,176,0.85)';
+    ctx.beginPath(); ctx.arc(lx, ly - 142, 17, 0, 7); ctx.fill();
   }
 }
 
-export function drawCat(ctx, x, y, t) {
+export function drawCat(ctx, x, y, t, scale = 1, shadow = true) {
   const wag = Math.sin(t * 6) * 6;
+  ctx.save(); ctx.translate(x, y); ctx.scale(scale, scale); ctx.translate(-x, -y);
+  if (shadow) {
+    ctx.fillStyle = 'rgba(0,0,0,0.28)';
+    ctx.beginPath(); ctx.ellipse(x + 2, y + 13, 22, 6, 0, 0, 7); ctx.fill();
+  }
   ctx.fillStyle = '#f2a65a';
   ctx.beginPath(); ctx.ellipse(x, y, 17, 11, 0, 0, 7); ctx.fill();
   ctx.beginPath(); ctx.arc(x + 16, y - 7, 10, 0, 7); ctx.fill();
@@ -246,13 +258,23 @@ export function drawCat(ctx, x, y, t) {
   ctx.beginPath(); ctx.moveTo(x - 16, y - 2); ctx.quadraticCurveTo(x - 30, y - 14 + wag, x - 26, y - 26 + wag); ctx.stroke();
   ctx.fillStyle = '#2b3a42';
   ctx.beginPath(); ctx.arc(x + 19, y - 8, 1.8, 0, 7); ctx.fill();
+  // Cream chest + tail stripes so Miso reads at screenshot size.
+  ctx.fillStyle = '#fff3e0';
+  ctx.beginPath(); ctx.ellipse(x + 10, y + 3, 8, 6, 0, 0, 7); ctx.fill();
+  ctx.strokeStyle = '#c96f2e'; ctx.lineWidth = 3;
+  for (const dx of [-8, 0, 7]) {
+    ctx.beginPath(); ctx.moveTo(x + dx, y - 9); ctx.lineTo(x + dx + 2, y + 4); ctx.stroke();
+  }
+  ctx.restore();
 }
 
-export function drawPerson(ctx, x, y, colour, t, moving, facing, scarf) {
+export function drawPerson(ctx, x, y, colour, t, moving, facing, scarf, armsUp = false) {
   ctx.save(); ctx.translate(x, y); ctx.scale(1.32, 1.32); ctx.translate(-x, -y);
   const bob = moving ? Math.abs(Math.sin(t * 11)) * 5 : Math.sin(t * 2 + x) * 1.2;
-  ctx.fillStyle = 'rgba(0,0,0,0.22)';
-  ctx.beginPath(); ctx.ellipse(x, y + 24, 17, 6, 0, 0, 7); ctx.fill();
+  if (!armsUp) { // airborne courier: the glider's ground shadow does this
+    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    ctx.beginPath(); ctx.ellipse(x + 3, y + 25, 19, 6.5, 0, 0, 7); ctx.fill();
+  }
   const swing = moving ? Math.sin(t * 11) * 9 : 0;
   ctx.strokeStyle = '#34495e'; ctx.lineWidth = 8; ctx.lineCap = 'round';
   ctx.beginPath(); ctx.moveTo(x - 5, y + 8 - bob); ctx.lineTo(x - 6 + swing, y + 23); ctx.stroke();
@@ -260,8 +282,14 @@ export function drawPerson(ctx, x, y, colour, t, moving, facing, scarf) {
   ctx.fillStyle = colour;
   ctx.beginPath(); ctx.roundRect(x - 13, y - 18 - bob, 26, 30, 10); ctx.fill();
   ctx.strokeStyle = colour; ctx.lineWidth = 7;
-  ctx.beginPath(); ctx.moveTo(x - 12, y - 10 - bob); ctx.lineTo(x - 18, y + 4 - bob + swing * 0.6); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(x + 12, y - 10 - bob); ctx.lineTo(x + 18, y + 4 - bob - swing * 0.6); ctx.stroke();
+  if (armsUp) {
+    // Hanging from the glider bar: both arms reach up to the harness.
+    ctx.beginPath(); ctx.moveTo(x - 12, y - 12 - bob); ctx.lineTo(x - 17, y - 34 - bob); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x + 12, y - 12 - bob); ctx.lineTo(x + 17, y - 34 - bob); ctx.stroke();
+  } else {
+    ctx.beginPath(); ctx.moveTo(x - 12, y - 10 - bob); ctx.lineTo(x - 18, y + 4 - bob + swing * 0.6); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x + 12, y - 10 - bob); ctx.lineTo(x + 18, y + 4 - bob - swing * 0.6); ctx.stroke();
+  }
   ctx.fillStyle = '#f2c79b';
   ctx.beginPath(); ctx.arc(x, y - 30 - bob, 12, 0, 7); ctx.fill();
   ctx.fillStyle = '#4a3220';
@@ -283,8 +311,12 @@ export function drawPerson(ctx, x, y, colour, t, moving, facing, scarf) {
 
 export function drawScooter(ctx, x, y, angle, t, riding) {
   ctx.save(); ctx.translate(x, y); ctx.rotate(angle); ctx.scale(1.3, 1.3);
-  ctx.fillStyle = 'rgba(0,0,0,0.25)';
-  ctx.beginPath(); ctx.ellipse(0, 14, 34, 8, 0, 0, 7); ctx.fill();
+  // Contact shadow under both wheels: the scooter sits on the ground.
+  ctx.fillStyle = 'rgba(0,0,0,0.34)';
+  ctx.beginPath(); ctx.ellipse(2, 20, 40, 8, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  ctx.beginPath(); ctx.ellipse(-24, 20, 15, 5, 0, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(26, 20, 15, 5, 0, 0, 7); ctx.fill();
   ctx.fillStyle = '#2b3a42';
   ctx.beginPath(); ctx.arc(-24, 10, 11, 0, 7); ctx.fill();
   ctx.beginPath(); ctx.arc(26, 10, 11, 0, 7); ctx.fill();
@@ -347,34 +379,44 @@ export function drawRider(ctx, x, y, colour, t, facing, scarf) {
 }
 
 // Thermal glider: a broad striped wing the courier hangs beneath. Parked
-// on the shrine hill until launched; in flight its shadow runs below.
+// on the shrine hill until launched; in flight it lifts well clear of
+// the ground and its big soft shadow runs on the ground far below, so
+// a frame reads as flying, never standing on the deck.
+export const GLIDER_LIFT = 86;
 export function drawGlider(ctx, x, y, angle, t, flying) {
-  const lift = flying ? 34 + Math.sin(t * 2.2) * 4 : 0;
-  ctx.fillStyle = 'rgba(0,0,0,0.25)';
+  const lift = flying ? GLIDER_LIFT + Math.sin(t * 2.2) * 4 : 0;
+  // Ground shadow: offset down-sun, wing-shaped, unmistakably below.
+  ctx.fillStyle = flying ? 'rgba(0,0,0,0.36)' : 'rgba(0,0,0,0.25)';
   ctx.beginPath();
-  ctx.ellipse(x + (flying ? 30 : 0), y + (flying ? 62 : 18), flying ? 74 : 60, 11, 0, 0, 7);
+  ctx.ellipse(x + (flying ? 96 : 0), y + (flying ? 86 : 18), flying ? 118 : 78, flying ? 15 : 11, 0, 0, 7);
   ctx.fill();
+  if (flying) {
+    ctx.fillStyle = 'rgba(0,0,0,0.22)';
+    ctx.beginPath(); ctx.ellipse(x + 96, y + 86, 144, 20, 0, 0, 7); ctx.fill();
+  }
   ctx.save(); ctx.translate(x, y - lift); ctx.rotate(flying ? angle * 0.35 : angle);
-  const sway = flying ? Math.sin(t * 2.2) * 5 : 0;
+  const sway = flying ? Math.sin(t * 2.2) * 6 : 0;
   const stripes = ['#e4572e', '#f2b04e', '#fff7e6', '#588b8b', '#fff7e6', '#f2b04e', '#e4572e'];
   stripes.forEach((c, i) => {
-    const x0 = -105 + i * 30;
-    const edge = 10 + Math.abs(i - 3) * 5 + sway * (i - 3) / 3;
+    const x0 = -140 + i * 40;
+    const edge = 14 + Math.abs(i - 3) * 7 + sway * (i - 3) / 3;
     ctx.fillStyle = c;
     ctx.beginPath();
     ctx.moveTo(x0, edge);
-    ctx.quadraticCurveTo(x0 + 15, -46 + Math.abs(i - 3) * 4, x0 + 30, edge);
-    ctx.quadraticCurveTo(x0 + 15, 0, x0, edge);
+    ctx.quadraticCurveTo(x0 + 20, -64 + Math.abs(i - 3) * 5, x0 + 40, edge);
+    ctx.quadraticCurveTo(x0 + 20, 2, x0, edge);
     ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(90,61,36,0.55)'; ctx.lineWidth = 2; ctx.stroke();
   });
-  ctx.strokeStyle = '#5a3d24'; ctx.lineWidth = 3.5; ctx.lineCap = 'round';
-  ctx.beginPath(); ctx.moveTo(-105, 24); ctx.quadraticCurveTo(0, -52, 105, 24); ctx.stroke();
-  ctx.lineWidth = 2.5;
-  for (const dx of [-62, -30, 30, 62]) {
-    ctx.beginPath(); ctx.moveTo(dx, -6 + Math.abs(dx) * 0.18); ctx.lineTo(0, 34); ctx.stroke();
+  ctx.strokeStyle = '#5a3d24'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(-140, 34); ctx.quadraticCurveTo(0, -72, 140, 34); ctx.stroke();
+  // Harness lines converge to the bar the courier hangs from.
+  ctx.lineWidth = 3;
+  for (const dx of [-96, -48, 48, 96]) {
+    ctx.beginPath(); ctx.moveTo(dx, -4 + Math.abs(dx) * 0.22); ctx.lineTo(0, 58); ctx.stroke();
   }
   ctx.fillStyle = '#8a5a33';
-  ctx.beginPath(); ctx.roundRect(-17, 30, 34, 9, 4); ctx.fill();
+  ctx.beginPath(); ctx.roundRect(-22, 54, 44, 10, 5); ctx.fill();
   ctx.restore();
 }
 
@@ -456,8 +498,8 @@ export function drawWaystones(ctx, cam, state) {
 export function drawWaystoneLabels(ctx, cam, state) {
   ctx.font = 'bold 13px system-ui, sans-serif'; ctx.textAlign = 'center';
   for (const ws of WAYSTONES) {
-    if (ws.x < cam.x - 130 || ws.x > cam.x + VIEW.w + 130
-      || ws.y < cam.y - 60 || ws.y > cam.y + VIEW.h + 10) continue;
+    if (ws.x < cam.x - 40 || ws.x > cam.x + VIEW.w + 40
+      || ws.y < cam.y - 60 || ws.y > cam.y + VIEW.h - 6) continue;
     const lit = state.litWaystones.includes(ws.id);
     const label = lit ? `◆ ${ws.name} · lit` : `◆ ${ws.name}`;
     const w = ctx.measureText(label).width + 16;
@@ -521,6 +563,8 @@ export function drawWorld(ctx, cam, state) {
   for (const stall of STALLS) drawStall(ctx, stall);
   for (const pn of PINES) {
     if (pn.x < cam.x - 60 || pn.x > cam.x + 1340 || pn.y < cam.y - 110 || pn.y > cam.y + 570) continue;
+    ctx.fillStyle = 'rgba(0,0,0,0.2)';
+    ctx.beginPath(); ctx.ellipse(pn.x + 8, pn.y + 24 * pn.r, 26 * pn.r, 7 * pn.r, 0, 0, 7); ctx.fill();
     ctx.fillStyle = '#5a3d24'; ctx.fillRect(pn.x - 4, pn.y + 6, 8, 20 * pn.r);
     for (let tier = 0; tier < 3; tier++) {
       const wTier = (34 - tier * 8) * pn.r, yTier = pn.y + 10 - tier * 24 * pn.r;
@@ -534,6 +578,8 @@ export function drawWorld(ctx, cam, state) {
   }
   const sortedTrees = TREES.filter((tr) => tr.x > cam.x - 60 && tr.x < cam.x + 1340 && tr.y > cam.y - 90 && tr.y < cam.y + 560);
   for (const tr of sortedTrees) {
+    ctx.fillStyle = 'rgba(0,0,0,0.2)';
+    ctx.beginPath(); ctx.ellipse(tr.x + 9, tr.y + 22 * tr.r, 26 * tr.r, 7 * tr.r, 0, 0, 7); ctx.fill();
     ctx.fillStyle = '#6b4a2f'; ctx.fillRect(tr.x - 4, tr.y, 8, 22 * tr.r);
     ctx.fillStyle = tr.r > 1.15 ? '#3f7a44' : '#4c8a4f';
     ctx.beginPath(); ctx.arc(tr.x, tr.y - 16 * tr.r, 24 * tr.r, 0, 7); ctx.fill();
@@ -559,6 +605,8 @@ export function drawWorld(ctx, cam, state) {
     if (npc.x < cam.x - 50 || npc.x > cam.x + VIEW.w + 50
       || npc.y < cam.y - 30 || npc.y > cam.y + VIEW.h + 30) continue;
     drawPerson(ctx, npc.x, npc.y, npc.colour, t + npc.phase, npc.moving, npc.facing, false);
+    // No name plate where the minimap HUD sits — it would only hide.
+    if (npc.x - cam.x > 925 && npc.y - 80 - cam.y < 228) continue;
     ctx.font = 'bold 14px system-ui, sans-serif'; ctx.textAlign = 'center';
     ctx.fillStyle = 'rgba(16,34,46,0.75)';
     const w = ctx.measureText(npc.name).width + 14;
@@ -570,21 +618,49 @@ export function drawWorld(ctx, cam, state) {
   if (!state.sailing) drawBoat(ctx, state.boat.x, state.boat.y, state.boat.angle, t, false);
   if (!state.gliding) drawGlider(ctx, state.glider.x, state.glider.y, state.glider.angle, t, false);
   if (state.gliding) {
+    // Wing high, courier hanging beneath it on the harness bar, ground
+    // shadow far below on the deck/river — flying, not standing.
     drawGlider(ctx, state.player.x, state.player.y, state.player.angle, t, true);
-    drawPerson(ctx, state.player.x, state.player.y + 2, '#1d7a8c', t, false, state.player.facing, true);
-    if (state.carryingCat) drawCat(ctx, state.player.x + 30, state.player.y + 16, t);
+    const hangY = state.player.y - GLIDER_LIFT + 92;
+    drawPerson(ctx, state.player.x, hangY, '#1d7a8c', t, false, state.player.facing, true, true);
+    if (state.carryingCat) drawCat(ctx, state.player.x + 44, hangY + 18, t, 1.15, false);
+    else if (state.companion) {
+      // Miso rides in the harness pouch beside the courier.
+      ctx.fillStyle = '#7d5ba6';
+      ctx.beginPath(); ctx.roundRect(state.player.x + 34, hangY + 6, 52, 30, 12); ctx.fill();
+      ctx.strokeStyle = '#5a3d24'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(state.player.x + 48, hangY + 8); ctx.lineTo(state.player.x + 8, hangY - 34); ctx.stroke();
+      drawCat(ctx, state.player.x + 60, hangY + 8, t, 1.25, false);
+    }
   } else if (state.sailing) {
     drawBoat(ctx, state.player.x, state.player.y, state.player.angle, t, true);
     drawPerson(ctx, state.player.x - Math.cos(state.player.angle) * 26,
       state.player.y - 18 - Math.sin(state.player.angle) * 10, '#1d7a8c', t, false, state.player.facing, true);
-    if (state.carryingCat) drawCat(ctx, state.player.x + 34, state.player.y - 22, t);
+    if (state.carryingCat) drawCat(ctx, state.player.x + 34, state.player.y - 22, t, 1.15, false);
+    else if (state.companion) drawCat(ctx, state.cat.x, state.cat.y, t, 1.25, false);
   } else if (state.riding) {
     drawScooter(ctx, state.player.x, state.player.y + 8, state.player.angle, t, true);
     drawRider(ctx, state.player.x - 4, state.player.y - 12, '#1d7a8c', t, state.player.facing, true);
-    if (state.carryingCat) drawCat(ctx, state.player.x - 30, state.player.y - 26, t);
+    if (state.carryingCat) drawCat(ctx, state.player.x - 30, state.player.y - 26, t, 1.15, false);
+    else if (state.companion) drawCat(ctx, state.cat.x, state.cat.y, t, 1.35);
   } else {
     drawPerson(ctx, state.player.x, state.player.y, '#1d7a8c', t, state.player.moving, state.player.facing, true);
-    if (state.carryingCat) drawCat(ctx, state.player.x + 24, state.player.y - 6, t);
+    if (state.carryingCat) drawCat(ctx, state.player.x + 24, state.player.y - 6, t, 1.15);
+    else if (state.companion) drawCat(ctx, state.cat.x, state.cat.y, t, 1.35);
+  }
+  // Miso's name plate, so the companion reads at a glance.
+  if (state.companion && !state.carryingCat) {
+    const cx = state.gliding ? state.player.x + 60 : state.cat.x;
+    const cy = state.gliding ? state.player.y - GLIDER_LIFT + 92 + 8 : state.cat.y;
+    if (cx > cam.x + 30 && cx < cam.x + VIEW.w - 30 && cy > cam.y + 44 && cy < cam.y + VIEW.h - 10) {
+      ctx.font = 'bold 14px system-ui, sans-serif'; ctx.textAlign = 'center';
+      const label = '🐱 Miso';
+      const w = ctx.measureText(label).width + 16;
+      const lx = clampLabelX(cx, w, cam.x);
+      ctx.fillStyle = 'rgba(16,34,46,0.82)';
+      ctx.beginPath(); ctx.roundRect(lx - w / 2, cy - 52, w, 22, 11); ctx.fill();
+      ctx.fillStyle = '#ffd9a8'; ctx.fillText(label, lx, cy - 37);
+    }
   }
   drawWaystoneLabels(ctx, cam, state);
   for (const lm of LANDMARKS) {

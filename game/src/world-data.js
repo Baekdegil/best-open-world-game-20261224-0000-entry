@@ -9,10 +9,10 @@ export const VIEW = { w: 1280, h: 480 };
 export const LANDMARKS = [
   { id: 'harbour',    name: 'Port Sable',        x: 300,  y: 1080, icon: '⚓', colour: '#f2b04e', lx: 0, ly: -18, wy: 185 },
   { id: 'market',     name: 'Market Square',     x: 760,  y: 880,  icon: '⛺', colour: '#e4572e', lx: -6, ly: -18 },
-  { id: 'bridge',     name: 'Stone Bridge',      x: 1250, y: 760,  icon: '🌉', colour: '#7fb5b5', lx: 0, ly: -20, wx: 175 },
+  { id: 'bridge',     name: 'Stone Bridge',      x: 1250, y: 760,  icon: '🌉', colour: '#7fb5b5', lx: 0, ly: -20, wx: -178, wy: 46 },
   { id: 'farm',       name: 'Windmill Farm',     x: 1620, y: 1020, icon: '🌾', colour: '#8bc34a', lx: 10, ly: 30 },
   { id: 'shrine',     name: 'Pine Shrine',       x: 900,  y: 330,  icon: '⛩', colour: '#5e8c61', lx: 34, ly: -14 },
-  { id: 'lighthouse', name: 'Tidelight Lighthouse', x: 2050, y: 300, icon: '🗼', colour: '#ffd166', lx: -52, ly: -16, wx: -95 },
+  { id: 'lighthouse', name: 'Tidelight Lighthouse', x: 2050, y: 300, icon: '🗼', colour: '#ffd166', lx: -52, ly: -16, wx: -122 },
 ];
 export const landmarkById = (id) => LANDMARKS.find((l) => l.id === id);
 
@@ -38,7 +38,7 @@ export const TASKS = [
   { id: 'rescue', title: 'TASK 2 · THE LOST CAT', from: 'farm', to: 'farm',
     brief: 'Find Bram\u2019s cat Miso at the Pine Shrine and bring her home',
     talk: 'Bram: "Miso chased a moth to the Pine Shrine. Bring her home!"',
-    done: 'Bram: "Miso! You hero. Now — the Tidelight has gone dark…"' },
+    done: 'Bram: "Miso! You hero — she travels with you now, and sniffs out shells. The Tidelight has gone dark…"' },
   { id: 'beacon', title: 'TASK 3 · LIGHT THE TIDELIGHT', from: 'farm', to: 'lighthouse',
     brief: 'Cross the vale and light the Tidelight beacon before the storm',
     talk: 'Bram: "Ships need that light tonight. Ride, courier, ride!"',

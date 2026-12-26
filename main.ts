@@ -16,15 +16,17 @@ const here = fileURLToPath(new URL('.', import.meta.url));
 const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 
 // The open world, in one line for the dossier reader: one illustrated
-// valley crossed on foot, by scooter, sailboat or thermal glider, a
-// parchment atlas
-// map with a gold route, six named landmarks in five districts, three
-// chained tasks, five waystone beacons and a lighthouse to light.
+// valley crossed on foot, by scooter, sailboat or thermal glider, an
+// illustrated atlas map with a gold route and numbered task stops,
+// six named landmarks in five districts, three chained tasks, Miso
+// the cat as companion after her rescue (she sniffs out tide shells),
+// five waystone beacons and a lighthouse to light.
 const VALE = {
   title: 'TIDELIGHT VALE — 6 landmarks · 3 tasks · 3 vehicles · 5 waystones · 12 shells',
   landmarks: ['Port Sable', 'Market Square', 'Stone Bridge', 'Windmill Farm', 'Pine Shrine', 'Tidelight Lighthouse'],
   districts: ['Pinewood Forest', 'Market Town', 'Golden Fields', 'Lighthouse Hill', 'Sandy Coast'],
   tasks: ['deliver the parcel', 'rescue the cat', 'light the beacon'],
+  companion: 'Miso the cat — follows after the rescue, sniffs out shells',
   vehicles: ['scooter', 'sailboat', 'thermal glider'],
   waystones: 5,
   shells: 12,

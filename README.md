@@ -14,8 +14,10 @@ Square, the Stone Bridge, Windmill Farm, the Pine Shrine and the
 Tidelight Lighthouse — across five districts (Pinewood Forest, Market
 Town, Golden Fields, Lighthouse Hill, Sandy Coast), and three chained
 **tasks**: carry Mara's parcel across the river, rescue Bram's cat Miso
-from the shrine, then ride the hill road and light the beacon before
-the storm. The **world** is one continuous place: wade the farm
+from the shrine — she then travels with you as a companion, riding in
+the glider pouch and sniffing out the nearest tide shell (direction
+and distance in the quest log) — then ride the hill road and light
+the beacon before the storm. The **world** is one continuous place: wade the farm
 shallows or take the bridge, park the red scooter anywhere, board the
 sailboat at the Port Sable jetty and sail the whole south coast, launch
 the thermal glider from the Pine Shrine hill and fly over river and sea
@@ -40,14 +42,17 @@ lighthouse beam.
 ## Screenshots
 
 Real 1280×480 renders of the shipped code
-(`?shot=atlas|harbour|bridge|win`): the full parchment atlas with
-labelled districts, landmarks, route, task and legend; sailing the
+(`?shot=atlas|harbour|bridge|win`): the illustrated atlas with
+labelled districts, landmark icons, numbered task stops, vehicle
+route trails, gold route, task and legend; sailing the
 Port Sable bay with the task route on the minimap and quest log;
-gliding over the Stone Bridge at dusk in the rain; and the lit
-Tidelight at dusk, win panel to the side so the whole lighthouse and
-its sweeping beam stay in view. `?test=1` runs the self-test — tasks,
-river and sea rules, scooter, sailboat, glider, waystones, label
-clamping and win state.
+gliding high over the Stone Bridge at dusk in the rain, Miso in the
+harness pouch and the wing's shadow on the deck below; and the lit
+Tidelight at dusk, scooter grounded with Miso beside it, win panel to
+the side so the whole lighthouse and its sweeping beam stay in view.
+`?test=1` runs the self-test — tasks, companion follow and shell
+sniff, river and sea rules, scooter, sailboat, glider, waystones,
+label clamping and win state.
 
 Static files only, keyboard and mouse, WebAudio synth, no network,
 deterministic art (no `Math.random` anywhere). MIT licensed.
